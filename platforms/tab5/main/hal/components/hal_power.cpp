@@ -72,6 +72,23 @@ bool HalEsp32::getExt5vEnable()
     return _ext_5v_enable;
 }
 
+void HalEsp32::setExtPort1PowerEnable(bool enable)
+{
+#if TAB5_BOARD_TAB5X
+    _ext_port1_power_enable = enable;
+    mclog::tagInfo(_tag, "set ext port1 power enable: {}", _ext_port1_power_enable);
+    bsp_set_ext_port1_power_en(_ext_port1_power_enable);
+#else
+    // Tab5 has no Ext.Port1 power switch; the expander pin is not wired to it.
+    (void)enable;
+#endif
+}
+
+bool HalEsp32::getExtPort1PowerEnable()
+{
+    return _ext_port1_power_enable;
+}
+
 void HalEsp32::powerOff()
 {
     mclog::tagInfo(_tag, "power off");
@@ -80,8 +97,12 @@ void HalEsp32::powerOff()
     setDisplayBrightness(0);
 
     delay(100);
+    const uint32_t audio_wait_start = millis();
     while (1) {
-        if (getMusicPlayTestState() == hal::HalBase::MUSIC_PLAY_IDLE) {
+        const auto state = getMusicPlayTestState();
+        if (state == hal::HalBase::MUSIC_PLAY_IDLE ||
+            state == hal::HalBase::MUSIC_PLAY_ERROR ||
+            millis() - audio_wait_start >= 5000) {
             break;
         }
         delay(100);

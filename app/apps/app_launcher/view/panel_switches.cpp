@@ -8,8 +8,8 @@
 #include <hal/hal.h>
 #include <assets/assets.h>
 #include <mooncake_log.h>
-#include <smooth_ui_toolkit.h>
-#include <smooth_lvgl.h>
+#include <smooth_ui_toolkit.hpp>
+#include <smooth_lvgl.hpp>
 #include <apps/utils/audio/audio.h>
 #include <apps/utils/ui/toast.h>
 
@@ -34,6 +34,56 @@ static const std::string _toast_msg_usb_a_connected     = "USB-A connected";
 static const std::string _toast_msg_usb_a_disconnected  = "USB-A disconnected";
 static const std::string _toast_msg_hp_connected        = "Headphone connected";
 static const std::string _toast_msg_hp_disconnected     = "Headphone disconnected";
+static const std::string _toast_msg_ext_port1_enable    = "Ext.Port1 power enabled";
+static const std::string _toast_msg_ext_port1_disable   = "Ext.Port1 power disabled";
+
+// Switch and plug-detect overlays: LV_ALIGN_CENTER offsets and the images cut for each background.
+// The touch area of a switch shares the offset of its image.
+struct OverlayPos_t {
+    int16_t x;
+    int16_t y;
+};
+
+#if TAB5_BOARD_TAB5X
+static constexpr OverlayPos_t _pos_charge_en_sw      = {285, -72};
+static constexpr OverlayPos_t _pos_charge_qc_en_sw   = {285, -179};
+static constexpr OverlayPos_t _pos_ext_5v_en_sw      = {-107, 65};
+static constexpr OverlayPos_t _pos_usba_5v_en_sw     = {-202, -25};
+static constexpr OverlayPos_t _pos_ext_antenna_en_sw = {-383, -190};
+static constexpr OverlayPos_t _pos_ext_port1_en_sw   = {-495, 150};
+static constexpr OverlayPos_t _pos_usb_c_detect      = {-627, -22};
+static constexpr OverlayPos_t _pos_usb_a_detect      = {-627, -174};
+static constexpr OverlayPos_t _pos_hp_detect         = {-627, 102};
+
+static const lv_image_dsc_t* const _img_src_chg_on    = &sw_chg_on_tab5x;
+static const lv_image_dsc_t* const _img_src_chg_off   = &sw_chg_off_tab5x;
+static const lv_image_dsc_t* const _img_src_qc_on     = &sw_qc_on_tab5x;
+static const lv_image_dsc_t* const _img_src_qc_off    = &sw_qc_off_tab5x;
+static const lv_image_dsc_t* const _img_src_on        = &sw_on_tab5x;
+static const lv_image_dsc_t* const _img_src_off       = &sw_off_tab5x;
+static const lv_image_dsc_t* const _img_src_rf_h      = &sw_rf_h_tab5x;
+static const lv_image_dsc_t* const _img_src_rf_l      = &sw_rf_l_tab5x;
+static const lv_image_dsc_t* const _img_src_detect_on = &arrow_state_on_tab5x;
+#else
+static constexpr OverlayPos_t _pos_charge_en_sw      = {285, -73};
+static constexpr OverlayPos_t _pos_charge_qc_en_sw   = {285, -181};
+static constexpr OverlayPos_t _pos_ext_5v_en_sw      = {-107, 64};
+static constexpr OverlayPos_t _pos_usba_5v_en_sw     = {-202, -27};
+static constexpr OverlayPos_t _pos_ext_antenna_en_sw = {-383, -191};
+static constexpr OverlayPos_t _pos_usb_c_detect      = {-627, 0};
+static constexpr OverlayPos_t _pos_usb_a_detect      = {-627, -175};
+static constexpr OverlayPos_t _pos_hp_detect         = {-627, 151};
+
+static const lv_image_dsc_t* const _img_src_chg_on    = &sw_chg_on;
+static const lv_image_dsc_t* const _img_src_chg_off   = &sw_chg_off;
+static const lv_image_dsc_t* const _img_src_qc_on     = &sw_qc_on;
+static const lv_image_dsc_t* const _img_src_qc_off    = &sw_qc_off;
+static const lv_image_dsc_t* const _img_src_on        = &sw_on;
+static const lv_image_dsc_t* const _img_src_off       = &sw_off;
+static const lv_image_dsc_t* const _img_src_rf_h      = &sw_rf_h;
+static const lv_image_dsc_t* const _img_src_rf_l      = &sw_rf_l;
+static const lv_image_dsc_t* const _img_src_detect_on = &arrow_state_on;
+#endif
 
 static const ui::Window::KeyFrame_t _kf_ap_msp_close = {-309, -187, 60, 60, 0};
 static const ui::Window::KeyFrame_t _kf_ap_msg_open  = {34, -70, 602, 332, 255};
@@ -76,7 +126,7 @@ public:
         _label_ssid->align(LV_ALIGN_CENTER, 0, 0);
         _label_ssid->setTextFont(&lv_font_montserrat_24);
         _label_ssid->setTextColor(lv_color_hex(0xFFFFFF));
-        _label_ssid->setText("M5Tab5-UserDemo-WiFi");
+        _label_ssid->setText(TAB5_BOARD_WIFI_AP_SSID);
 
         _panel_url = std::make_unique<Container>(_window->get());
         _panel_url->align(LV_ALIGN_CENTER, 105, 0);
@@ -172,22 +222,22 @@ private:
 void PanelSwitches::init()
 {
     _img_charge_en_sw = std::make_unique<Image>(lv_screen_active());
-    _img_charge_en_sw->align(LV_ALIGN_CENTER, 285, -73);
+    _img_charge_en_sw->align(LV_ALIGN_CENTER, _pos_charge_en_sw.x, _pos_charge_en_sw.y);
 
     _img_charge_qc_en_sw = std::make_unique<Image>(lv_screen_active());
-    _img_charge_qc_en_sw->align(LV_ALIGN_CENTER, 285, -181);
+    _img_charge_qc_en_sw->align(LV_ALIGN_CENTER, _pos_charge_qc_en_sw.x, _pos_charge_qc_en_sw.y);
 
     _img_ext_5v_en_sw = std::make_unique<Image>(lv_screen_active());
-    _img_ext_5v_en_sw->align(LV_ALIGN_CENTER, -107, 64);
+    _img_ext_5v_en_sw->align(LV_ALIGN_CENTER, _pos_ext_5v_en_sw.x, _pos_ext_5v_en_sw.y);
 
     _img_usba_5v_en_sw = std::make_unique<Image>(lv_screen_active());
-    _img_usba_5v_en_sw->align(LV_ALIGN_CENTER, -202, -27);
+    _img_usba_5v_en_sw->align(LV_ALIGN_CENTER, _pos_usba_5v_en_sw.x, _pos_usba_5v_en_sw.y);
 
     _img_ext_antenna_en_sw = std::make_unique<Image>(lv_screen_active());
-    _img_ext_antenna_en_sw->align(LV_ALIGN_CENTER, -383, -191);
+    _img_ext_antenna_en_sw->align(LV_ALIGN_CENTER, _pos_ext_antenna_en_sw.x, _pos_ext_antenna_en_sw.y);
 
     _btn_charge_en_sw = std::make_unique<Container>(lv_screen_active());
-    _btn_charge_en_sw->align(LV_ALIGN_CENTER, 285, -73);
+    _btn_charge_en_sw->align(LV_ALIGN_CENTER, _pos_charge_en_sw.x, _pos_charge_en_sw.y);
     _btn_charge_en_sw->setSize(130, 75);
     _btn_charge_en_sw->setOpa(0);
     _btn_charge_en_sw->onClick().connect([&]() {
@@ -199,7 +249,7 @@ void PanelSwitches::init()
     });
 
     _btn_charge_qc_en_sw = std::make_unique<Container>(lv_screen_active());
-    _btn_charge_qc_en_sw->align(LV_ALIGN_CENTER, 285, -181);
+    _btn_charge_qc_en_sw->align(LV_ALIGN_CENTER, _pos_charge_qc_en_sw.x, _pos_charge_qc_en_sw.y);
     _btn_charge_qc_en_sw->setSize(130, 75);
     _btn_charge_qc_en_sw->setOpa(0);
     _btn_charge_qc_en_sw->onClick().connect([&]() {
@@ -211,7 +261,7 @@ void PanelSwitches::init()
     });
 
     _btn_ext_5v_en_sw = std::make_unique<Container>(lv_screen_active());
-    _btn_ext_5v_en_sw->align(LV_ALIGN_CENTER, -107, 64);
+    _btn_ext_5v_en_sw->align(LV_ALIGN_CENTER, _pos_ext_5v_en_sw.x, _pos_ext_5v_en_sw.y);
     _btn_ext_5v_en_sw->setSize(130, 75);
     _btn_ext_5v_en_sw->setOpa(0);
     _btn_ext_5v_en_sw->onClick().connect([&]() {
@@ -223,7 +273,7 @@ void PanelSwitches::init()
     });
 
     _btn_usba_5v_en_sw = std::make_unique<Container>(lv_screen_active());
-    _btn_usba_5v_en_sw->align(LV_ALIGN_CENTER, -202, -27);
+    _btn_usba_5v_en_sw->align(LV_ALIGN_CENTER, _pos_usba_5v_en_sw.x, _pos_usba_5v_en_sw.y);
     _btn_usba_5v_en_sw->setSize(130, 75);
     _btn_usba_5v_en_sw->setOpa(0);
     _btn_usba_5v_en_sw->onClick().connect([&]() {
@@ -235,7 +285,7 @@ void PanelSwitches::init()
     });
 
     _btn_ext_antenna_en_sw = std::make_unique<Container>(lv_screen_active());
-    _btn_ext_antenna_en_sw->align(LV_ALIGN_CENTER, -383, -191);
+    _btn_ext_antenna_en_sw->align(LV_ALIGN_CENTER, _pos_ext_antenna_en_sw.x, _pos_ext_antenna_en_sw.y);
     _btn_ext_antenna_en_sw->setSize(130, 75);
     _btn_ext_antenna_en_sw->setOpa(0);
     _btn_ext_antenna_en_sw->onClick().connect([&]() {
@@ -252,6 +302,25 @@ void PanelSwitches::init()
             _window->open();
         }
     });
+
+#if TAB5_BOARD_TAB5X
+    // Ext.Port1 power switch. The artwork is smaller than the other switches; the 100x60 touch
+    // area stays clear of the I2C SCAN button on its left.
+    _img_ext_port1_en_sw = std::make_unique<Image>(lv_screen_active());
+    _img_ext_port1_en_sw->align(LV_ALIGN_CENTER, _pos_ext_port1_en_sw.x, _pos_ext_port1_en_sw.y);
+
+    _btn_ext_port1_en_sw = std::make_unique<Container>(lv_screen_active());
+    _btn_ext_port1_en_sw->align(LV_ALIGN_CENTER, _pos_ext_port1_en_sw.x, _pos_ext_port1_en_sw.y);
+    _btn_ext_port1_en_sw->setSize(100, 60);
+    _btn_ext_port1_en_sw->setOpa(0);
+    _btn_ext_port1_en_sw->onClick().connect([&]() {
+        audio::play_random_tone();
+        GetHAL()->setExtPort1PowerEnable(!GetHAL()->getExtPort1PowerEnable());
+        ui::pop_a_toast(GetHAL()->getExtPort1PowerEnable() ? _toast_msg_ext_port1_enable : _toast_msg_ext_port1_disable,
+                        GetHAL()->getExtPort1PowerEnable() ? ui::toast_type::error : ui::toast_type::success);
+        update_images();
+    });
+#endif
 
     _btn_ap_msg = std::make_unique<Container>(lv_screen_active());
     _btn_ap_msg->align(LV_ALIGN_CENTER, -309, -187);
@@ -270,16 +339,16 @@ void PanelSwitches::init()
     update_images();
 
     _img_usb_c_detect = std::make_unique<Image>(lv_screen_active());
-    _img_usb_c_detect->align(LV_ALIGN_CENTER, -627, 0);
-    _img_usb_c_detect->setSrc(&arrow_state_on);
+    _img_usb_c_detect->align(LV_ALIGN_CENTER, _pos_usb_c_detect.x, _pos_usb_c_detect.y);
+    _img_usb_c_detect->setSrc(_img_src_detect_on);
 
     _img_usb_a_detect = std::make_unique<Image>(lv_screen_active());
-    _img_usb_a_detect->align(LV_ALIGN_CENTER, -627, -175);
-    _img_usb_a_detect->setSrc(&arrow_state_on);
+    _img_usb_a_detect->align(LV_ALIGN_CENTER, _pos_usb_a_detect.x, _pos_usb_a_detect.y);
+    _img_usb_a_detect->setSrc(_img_src_detect_on);
 
     _img_hp_detect = std::make_unique<Image>(lv_screen_active());
-    _img_hp_detect->align(LV_ALIGN_CENTER, -627, 151);
-    _img_hp_detect->setSrc(&arrow_state_on);
+    _img_hp_detect->align(LV_ALIGN_CENTER, _pos_hp_detect.x, _pos_hp_detect.y);
+    _img_hp_detect->setSrc(_img_src_detect_on);
 
     _last_usb_c_detect = GetHAL()->usbCDetect();
     _last_usb_a_detect = GetHAL()->usbADetect();
@@ -306,11 +375,14 @@ void PanelSwitches::update(bool isStacked)
 
 void PanelSwitches::update_images()
 {
-    _img_charge_en_sw->setSrc(GetHAL()->getChargeEnable() ? &sw_chg_on : &sw_chg_off);
-    _img_charge_qc_en_sw->setSrc(GetHAL()->getChargeQcEnable() ? &sw_qc_on : &sw_qc_off);
-    _img_ext_5v_en_sw->setSrc(GetHAL()->getExt5vEnable() ? &sw_on : &sw_off);
-    _img_usba_5v_en_sw->setSrc(GetHAL()->getUsb5vEnable() ? &sw_on : &sw_off);
-    _img_ext_antenna_en_sw->setSrc(GetHAL()->getExtAntennaEnable() ? &sw_rf_h : &sw_rf_l);
+    _img_charge_en_sw->setSrc(GetHAL()->getChargeEnable() ? _img_src_chg_on : _img_src_chg_off);
+    _img_charge_qc_en_sw->setSrc(GetHAL()->getChargeQcEnable() ? _img_src_qc_on : _img_src_qc_off);
+    _img_ext_5v_en_sw->setSrc(GetHAL()->getExt5vEnable() ? _img_src_on : _img_src_off);
+    _img_usba_5v_en_sw->setSrc(GetHAL()->getUsb5vEnable() ? _img_src_on : _img_src_off);
+    _img_ext_antenna_en_sw->setSrc(GetHAL()->getExtAntennaEnable() ? _img_src_rf_h : _img_src_rf_l);
+#if TAB5_BOARD_TAB5X
+    _img_ext_port1_en_sw->setSrc(GetHAL()->getExtPort1PowerEnable() ? &sw_s_on_tab5x : &sw_s_off_tab5x);
+#endif
 }
 
 void PanelSwitches::update_detect_images()

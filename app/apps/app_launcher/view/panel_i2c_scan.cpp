@@ -8,8 +8,8 @@
 #include <hal/hal.h>
 #include <memory>
 #include <mooncake_log.h>
-#include <smooth_ui_toolkit.h>
-#include <smooth_lvgl.h>
+#include <smooth_ui_toolkit.hpp>
+#include <smooth_lvgl.hpp>
 #include <apps/utils/audio/audio.h>
 #include <apps/utils/ui/window.h>
 #include <apps/utils/ui/toast.h>
@@ -25,15 +25,24 @@ static const std::string _tag                      = "panel-i2c-scan";
 static const std::string _toast_msg_ext_5v_enable  = " EXT 5V enabled";
 static const std::string _toast_msg_ext_5v_disable = "EXT 5V disabled";
 
-static const ui::Window::KeyFrame_t _kf_rtc_setting_close = {-505, 229, 75, 75, 0};
-static const ui::Window::KeyFrame_t _kf_rtc_setting_open  = {-356, -12, 512, 356, 255};
+// The scan button and the window's closed keyframe sit on the I2C SCAN icon of each background.
+#if TAB5_BOARD_TAB5X
+static constexpr int16_t _btn_i2c_scan_x = -598;
+static constexpr int16_t _btn_i2c_scan_y = 180;
+#else
+static constexpr int16_t _btn_i2c_scan_x = -505;
+static constexpr int16_t _btn_i2c_scan_y = 229;
+#endif
+
+static const ui::Window::KeyFrame_t _kf_i2c_scan_close = {_btn_i2c_scan_x, _btn_i2c_scan_y, 75, 75, 0};
+static const ui::Window::KeyFrame_t _kf_i2c_scan_open  = {-356, -12, 512, 356, 255};
 
 class I2cScanWindow : public ui::Window {
 public:
     I2cScanWindow()
     {
-        config.kfClosed = _kf_rtc_setting_close;
-        config.kfOpened = _kf_rtc_setting_open;
+        config.kfClosed = _kf_i2c_scan_close;
+        config.kfOpened = _kf_i2c_scan_open;
         config.bgColor  = 0x1A1A1A;
     }
 
@@ -170,7 +179,7 @@ private:
 void PanelI2cScan::init()
 {
     _btn_i2c_scan = std::make_unique<Container>(lv_screen_active());
-    _btn_i2c_scan->align(LV_ALIGN_CENTER, -505, 229);
+    _btn_i2c_scan->align(LV_ALIGN_CENTER, _btn_i2c_scan_x, _btn_i2c_scan_y);
     _btn_i2c_scan->setSize(100, 100);
     _btn_i2c_scan->setOpa(0);
     _btn_i2c_scan->onClick().connect([&] {

@@ -13,7 +13,30 @@ using namespace mooncake;
 using namespace smooth_ui_toolkit;
 using namespace smooth_ui_toolkit::lvgl_cpp;
 
-#define FIRMWARE_VERSION "V0.5"
+#define FIRMWARE_VERSION "V1.0"
+
+// Logo layout per board variant, as LV_ALIGN_TOP_MID offsets of the final frame. "TAB" rises from
+// below, then the model suffix ("5" or "5X") slides in from the right.
+#if TAB5_BOARD_TAB5X
+static const lv_image_dsc_t* const _logo_tab_src    = &logo_tab_tab5x;
+static const lv_image_dsc_t* const _logo_suffix_src = &logo_5x_tab5x;
+static constexpr int16_t _logo_tab_x                = -53;
+static constexpr int16_t _logo_tab_y                = 321;
+static constexpr int16_t _logo_suffix_x             = 82;
+static constexpr int16_t _logo_suffix_y             = 321;
+#else
+static const lv_image_dsc_t* const _logo_tab_src    = &logo_tab;
+static const lv_image_dsc_t* const _logo_suffix_src = &logo_5;
+static constexpr int16_t _logo_tab_x                = -46;
+static constexpr int16_t _logo_tab_y                = 309;
+static constexpr int16_t _logo_suffix_x             = 82;
+static constexpr int16_t _logo_suffix_y             = 308;
+#endif
+// Start positions are off screen for both variants.
+static constexpr int16_t _logo_tab_start_y    = 785;
+static constexpr int16_t _logo_suffix_start_x = 700;
+// The startup sfx fires when the suffix is within 8 px of its final x, just before it settles.
+static constexpr int16_t _sfx_trigger_x = _logo_suffix_x + 8;
 
 AppStartupAnim::AppStartupAnim()
 {
@@ -37,13 +60,13 @@ void AppStartupAnim::onOpen()
 
     _logo_tab = std::make_unique<Image>(lv_screen_active());
     _logo_tab->setAlign(LV_ALIGN_TOP_MID);
-    _logo_tab->setSrc(&logo_tab);
-    _logo_tab->setPos(-46, 785);
+    _logo_tab->setSrc(_logo_tab_src);
+    _logo_tab->setPos(_logo_tab_x, _logo_tab_start_y);
 
     _logo_5 = std::make_unique<Image>(lv_screen_active());
     _logo_5->setAlign(LV_ALIGN_TOP_MID);
-    _logo_5->setSrc(&logo_5);
-    _logo_5->setPos(700, 308);
+    _logo_5->setSrc(_logo_suffix_src);
+    _logo_5->setPos(_logo_suffix_start_x, _logo_suffix_y);
 
     _label_version = std::make_unique<Label>(lv_screen_active());
     _label_version->setTextColor(lv_color_hex(0xCCCCCC));
@@ -52,7 +75,7 @@ void AppStartupAnim::onOpen()
     _label_version->setText(FIRMWARE_VERSION);
 
     _anim_logo_tab_y.pause();
-    _anim_logo_tab_y.teleport(785);
+    _anim_logo_tab_y.teleport(_logo_tab_start_y);
     _anim_logo_tab_y.springOptions().visualDuration = 0.6;
     _anim_logo_tab_y.springOptions().bounce         = 0.2;
 
@@ -62,7 +85,7 @@ void AppStartupAnim::onOpen()
     _anim_logo_tab_opa.easingOptions().duration       = 0.6;
 
     _anim_logo_5_x.pause();
-    _anim_logo_5_x.teleport(700);
+    _anim_logo_5_x.teleport(_logo_suffix_start_x);
     _anim_logo_5_x.springOptions().visualDuration = 0.4;
     _anim_logo_5_x.springOptions().bounce         = 0.2;
 
@@ -75,7 +98,7 @@ void AppStartupAnim::onRunning()
         if (GetHAL()->millis() - _time_count > 400) {
             _anime_state = AnimState_LogoTabMoveUp;
             _anim_logo_tab_y.play();
-            _anim_logo_tab_y = 309;
+            _anim_logo_tab_y = _logo_tab_y;
             _anim_logo_tab_opa.play();
             _anim_logo_tab_opa = 255;
         }
@@ -86,7 +109,7 @@ void AppStartupAnim::onRunning()
         if (_anim_logo_tab_y.done()) {
             _anime_state = AnimState_Logo5MoveLeft;
             _anim_logo_5_x.play();
-            _anim_logo_5_x = 82;
+            _anim_logo_5_x = _logo_suffix_x;
         }
     }
 
@@ -97,7 +120,7 @@ void AppStartupAnim::onRunning()
             GetHAL()->startWifiAp();
         }
         if (!_is_sfx_played) {
-            if (_anim_logo_5_x.directValue() < 90) {
+            if (_anim_logo_5_x.directValue() < _sfx_trigger_x) {
                 GetHAL()->setSpeakerVolume(80);
                 GetHAL()->playStartupSfx();
                 _is_sfx_played = true;

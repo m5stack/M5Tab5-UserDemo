@@ -46,6 +46,8 @@ public:
     bool getUsb5vEnable() override;
     void setExt5vEnable(bool enable) override;
     bool getExt5vEnable() override;
+    void setExtPort1PowerEnable(bool enable) override;
+    bool getExtPort1PowerEnable() override;
 
     void updateImuData() override;
 
@@ -68,6 +70,7 @@ private:
     bool _charge_qc_enable          = false;
     bool _charge_enable             = true;
     bool _ext_5v_enable             = true;
+    bool _ext_port1_power_enable    = false;
     bool _usba_5v_enable            = true;
     bool _ext_antenna_enable        = false;
 

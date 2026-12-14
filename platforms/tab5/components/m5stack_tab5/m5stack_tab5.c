@@ -5,6 +5,8 @@
  */
 
 #include "sdkconfig.h"
+#include <inttypes.h>
+#include <string.h>
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_err.h"
@@ -18,6 +20,7 @@
 #include "usb/usb_host.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "sdmmc_cmd.h"
 #include "esp_lcd_st7123.h"
 #include "esp_lcd_st7121.h"
@@ -29,6 +32,8 @@
 #include "esp_lcd_touch_st7123.h"
 #include "bsp_err_check.h"
 #include "esp_codec_dev_defaults.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 
 static const char* TAG = "M5STACK_TAB5";
 
@@ -263,7 +268,13 @@ void bsp_io_expander_pi4ioe_init(i2c_master_bus_handle_t bus_handle)
 
     /* 复位后默认 Hi-Z + 下拉。屏端 LCD_RST 无 1.8V 上拉，P4 不能推挽输出 3.3V，用输入上拉释放复位 */
     write_buf[0] = PI4IO_REG_PULL_SEL;
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
     write_buf[1] = 0b01111111;
+#else
+    // Tab5X: P3 is the Ext.Port1 power enable (active high). Pull it down rather than up so the
+    // pull resistor agrees with the default-off output level set below.
+    write_buf[1] = 0b01110111;
+#endif
     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2,
                         I2C_MASTER_TIMEOUT_MS);  // pull up/down select, 0 down, 1 up
     write_buf[0] = PI4IO_REG_PULL_EN;
@@ -398,6 +409,26 @@ void bsp_set_ext_5v_en(bool en)
         setbit(write_buf[1], 2);
     } else {
         clrbit(write_buf[1], 2);
+    }
+
+    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
+}
+
+void bsp_set_ext_port1_power_en(bool en)
+{
+    uint8_t write_buf[2] = {0};
+    uint8_t read_buf[1]  = {0};
+
+    // Read-modify-write: the other output bits of this expander drive SPK_EN, EXT5V_EN and resets.
+    write_buf[0] = PI4IO_REG_OUT_SET;
+    i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
+
+    write_buf[0] = PI4IO_REG_OUT_SET;
+    write_buf[1] = read_buf[0];
+    if (en) {
+        setbit(write_buf[1], 3);
+    } else {
+        clrbit(write_buf[1], 3);
     }
 
     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
@@ -570,7 +601,7 @@ void bsp_reset_tp()
 
 static sdmmc_card_t* card;
 
-esp_err_t bsp_sdcard_init(char* mount_point, size_t max_files)
+esp_err_t bsp_sdcard_init(const char* mount_point, size_t max_files)
 {
     esp_err_t ret_val = ESP_OK;
 
@@ -650,7 +681,7 @@ esp_err_t bsp_sdcard_init(char* mount_point, size_t max_files)
     return ret_val;
 }
 
-esp_err_t bsp_sdcard_deinit(char* mount_point)
+esp_err_t bsp_sdcard_deinit(const char* mount_point)
 {
     if (mount_point == NULL) {
         return ESP_ERR_INVALID_STATE;
@@ -712,22 +743,24 @@ esp_err_t bsp_spiffs_unmount(void)
 static esp_codec_dev_handle_t play_dev_handle;
 static esp_codec_dev_handle_t record_dev_handle;
 static bsp_codec_config_t g_codec_handle;
+static SemaphoreHandle_t codec_tx_mutex;
+static esp_codec_dev_sample_info_t play_dev_format;
+static bool play_dev_format_valid;
 static int volume;
 
+/* These retry limits are part of the full-write behavior and remain active when diagnostics are disabled. */
+#define BSP_AUDIO_TX_TRANSIENT_RETRY_US        (20LL * 1000)
+#define BSP_AUDIO_TX_MAX_ZERO_PROGRESS_RETRIES 20U
+
 /* Can be used for `i2s_std_gpio_config_t` and/or `i2s_std_config_t` initialization */
-#define BSP_I2S_GPIO_CFG           \
-    {                              \
-        .mclk = BSP_I2S_MCLK,      \
-        .bclk = BSP_I2S_SCLK,      \
-        .ws   = BSP_I2S_LCLK,      \
-        .dout = BSP_I2S_DOUT,      \
-        .din  = BSP_I2S_DSIN,      \
-        .invert_flags =            \
-            {                      \
-                .mclk_inv = false, \
-                .bclk_inv = false, \
-                .ws_inv   = false, \
-            },                     \
+#define BSP_I2S_GPIO_CFG                                                                                           \
+    {                                                                                                              \
+        .mclk = BSP_I2S_MCLK, .bclk = BSP_I2S_SCLK, .ws = BSP_I2S_LCLK, .dout = BSP_I2S_DOUT, .din = BSP_I2S_DSIN, \
+        .invert_flags = {                                                                                          \
+            .mclk_inv = false,                                                                                     \
+            .bclk_inv = false,                                                                                     \
+            .ws_inv   = false,                                                                                     \
+        },                                                                                                         \
     }
 
 /* This configuration is used by default in `bsp_extra_audio_init()` */
@@ -881,7 +914,7 @@ esp_codec_dev_handle_t bsp_audio_codec_microphone_init(void)
     es7210_codec_cfg_t es7210_cfg = {
         .ctrl_if = i2c_ctrl_if,  // Codec Control interface
     };
-    es7210_cfg.mic_selected            = ES7120_SEL_MIC1 | ES7120_SEL_MIC2 | ES7120_SEL_MIC3 | ES7120_SEL_MIC4;
+    es7210_cfg.mic_selected            = ES7210_SEL_MIC1 | ES7210_SEL_MIC2 | ES7210_SEL_MIC3 | ES7210_SEL_MIC4;
     const audio_codec_if_t* es7210_dev = es7210_codec_new(&es7210_cfg);
     BSP_NULL_CHECK(es7210_dev, NULL);
 
@@ -897,17 +930,117 @@ esp_codec_dev_handle_t bsp_audio_codec_microphone_init(void)
 
 static esp_err_t bsp_i2s_read(void* audio_buffer, size_t len, size_t* bytes_read, uint32_t timeout_ms)
 {
-    esp_err_t ret = ESP_OK;
-    ret           = esp_codec_dev_read(record_dev_handle, audio_buffer, len);
-    *bytes_read   = len;
+    if (audio_buffer == NULL || bytes_read == NULL || record_dev_handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *bytes_read = 0;
+    esp_err_t ret = esp_codec_dev_read(record_dev_handle, audio_buffer, len);
+    if (ret == ESP_OK) {
+        *bytes_read = len;
+    }
     return ret;
 }
 
 static esp_err_t bsp_i2s_write(void* audio_buffer, size_t len, size_t* bytes_written, uint32_t timeout_ms)
 {
-    esp_err_t ret  = ESP_OK;
-    ret            = esp_codec_dev_write(play_dev_handle, audio_buffer, len);
-    *bytes_written = len;
+    if (audio_buffer == NULL || bytes_written == NULL || play_dev_handle == NULL ||
+        i2s_tx_chan == NULL || codec_tx_mutex == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *bytes_written = 0;
+    if (len == 0) {
+        return ESP_OK;
+    }
+
+    const int64_t operation_start_us = esp_timer_get_time();
+    const bool wait_forever = (timeout_ms == portMAX_DELAY);
+    TickType_t wait_ticks = wait_forever ? portMAX_DELAY : pdMS_TO_TICKS(timeout_ms);
+    if (xSemaphoreTake(codec_tx_mutex, wait_ticks) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    const uint8_t* source = (const uint8_t*)audio_buffer;
+    size_t total_written = 0;
+    uint32_t zero_progress_this_frame = 0;
+    int64_t transient_retry_start_us = 0;
+    esp_err_t ret = ESP_OK;
+
+    /*
+     * Board-level full-write contract:
+     * audio_player treats ESP_OK as "all len bytes accepted". Keep writing from the real driver-reported offset
+     * until that contract is true. This also exposes short writes hidden by esp_codec_dev v1.6.2.
+     * ES8388 volume is hardware controlled on Tab5, so this direct TX write does not bypass software volume processing.
+     */
+    while (total_written < len) {
+        uint32_t write_timeout_ms = timeout_ms;
+        if (!wait_forever) {
+            const int64_t elapsed_us = esp_timer_get_time() - operation_start_us;
+            const int64_t budget_us = (int64_t)timeout_ms * 1000;
+            if (elapsed_us >= budget_us) {
+                write_timeout_ms = 0;
+            } else {
+                write_timeout_ms = (uint32_t)((budget_us - elapsed_us + 999) / 1000);
+            }
+        }
+
+        size_t chunk_written = 0;
+        ret = i2s_channel_write(i2s_tx_chan, source + total_written, len - total_written,
+                                &chunk_written, write_timeout_ms);
+
+        if (chunk_written > (len - total_written)) {
+            ret = ESP_FAIL;
+            break;
+        }
+        if (chunk_written > 0) {
+            total_written += chunk_written;
+            zero_progress_this_frame = 0;
+            transient_retry_start_us = 0;
+        }
+
+        if (ret == ESP_OK && total_written == len) {
+            break;
+        }
+
+        if (ret == ESP_ERR_INVALID_STATE) {
+            const int64_t now_us = esp_timer_get_time();
+            if (transient_retry_start_us == 0) {
+                transient_retry_start_us = now_us;
+            }
+            const bool retry_budget_available = wait_forever ||
+                                                ((now_us - operation_start_us) < (int64_t)timeout_ms * 1000);
+            if (retry_budget_available &&
+                ((now_us - transient_retry_start_us) < BSP_AUDIO_TX_TRANSIENT_RETRY_US)) {
+                /* RX/TX peer reconfiguration can disable TX briefly; retry instead of silently dropping this PCM block. */
+                vTaskDelay(1);
+                continue;
+            }
+            break;
+        }
+
+        if (ret != ESP_OK) {
+            break;
+        }
+
+        if (chunk_written == 0) {
+            zero_progress_this_frame++;
+            const bool deadline_expired = !wait_forever &&
+                                          ((esp_timer_get_time() - operation_start_us) >=
+                                           (int64_t)timeout_ms * 1000);
+            if (deadline_expired || zero_progress_this_frame >= BSP_AUDIO_TX_MAX_ZERO_PROGRESS_RETRIES) {
+                ret = ESP_ERR_TIMEOUT;
+                break;
+            }
+            /* Avoid a busy loop if the driver reports ESP_OK without accepting bytes. */
+            vTaskDelay(1);
+        }
+    }
+
+    *bytes_written = total_written;
+    xSemaphoreGive(codec_tx_mutex);
+
+    if (ret == ESP_OK && total_written != len) {
+        ret = ESP_FAIL;
+    }
     return ret;
 }
 
@@ -951,19 +1084,42 @@ bsp_codec_config_t* bsp_get_codec_handle(void)
 
 static esp_err_t bsp_codec_es8388_set(uint32_t rate, uint32_t bps, i2s_slot_mode_t ch)
 {
-    esp_err_t ret = ESP_OK;
-
     esp_codec_dev_sample_info_t fs = {
         .sample_rate     = rate,
         .channel         = ch,
         .bits_per_sample = bps,
     };
 
-    if (play_dev_handle) {
-        ret = esp_codec_dev_close(play_dev_handle);
+    if (play_dev_handle == NULL || codec_tx_mutex == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (xSemaphoreTake(codec_tx_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    esp_err_t ret = ESP_OK;
+    if (play_dev_format_valid &&
+        play_dev_format.sample_rate == fs.sample_rate &&
+        play_dev_format.channel == fs.channel &&
+        play_dev_format.bits_per_sample == fs.bits_per_sample) {
+        ESP_LOGD(TAG, "Skip unchanged speaker format: %" PRIu32 " Hz/%u bit/%u ch",
+                 fs.sample_rate, fs.bits_per_sample, fs.channel);
+        goto done;
+    }
+
+    play_dev_format_valid = false;
+    ret = esp_codec_dev_close(play_dev_handle);
+    if (ret != ESP_OK) {
+        goto done;
     }
     ret = esp_codec_dev_open(play_dev_handle, &fs);
+    if (ret == ESP_OK) {
+        play_dev_format = fs;
+        play_dev_format_valid = true;
+    }
 
+done:
+    xSemaphoreGive(codec_tx_mutex);
     return ret;
 }
 
@@ -977,8 +1133,12 @@ static esp_err_t bsp_codec_es7210_set(uint32_t rate, uint32_t bps, i2s_slot_mode
         .bits_per_sample = bps,
     };
 
-    if (record_dev_handle) {
-        ret = esp_codec_dev_close(record_dev_handle);
+    if (record_dev_handle == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    ret = esp_codec_dev_close(record_dev_handle);
+    if (ret != ESP_OK) {
+        return ret;
     }
     ret = esp_codec_dev_open(record_dev_handle, &fs);
 
@@ -989,6 +1149,12 @@ static esp_err_t bsp_codec_es7210_set(uint32_t rate, uint32_t bps, i2s_slot_mode
 
 void bsp_codec_init(void)
 {
+    if (codec_tx_mutex == NULL) {
+        codec_tx_mutex = xSemaphoreCreateMutex();
+        assert((codec_tx_mutex) && "codec_tx_mutex not initialized");
+    }
+    play_dev_format_valid = false;
+
     play_dev_handle = bsp_audio_codec_speaker_init();
     assert((play_dev_handle) && "play_dev_handle not initialized");
 
@@ -998,8 +1164,8 @@ void bsp_codec_init(void)
     // bsp_codec_es7210_set(16000, 16, 2);
     // bsp_codec_es8388_set(16000, 16, 2);
     // bsp_codec_es7210_set(48000, 16, 2);
-    bsp_codec_es7210_set(48000, 16, 4);
-    bsp_codec_es8388_set(48000, 16, 2);
+    ESP_ERROR_CHECK(bsp_codec_es7210_set(48000, 16, 4));
+    ESP_ERROR_CHECK(bsp_codec_es8388_set(48000, 16, 2));
 
     /* 初始化 codec handle */
     bsp_codec_config_t* codec_cfg  = bsp_get_codec_handle();  // 获取 codec handle
@@ -1204,7 +1370,6 @@ esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_l
     esp_lcd_dsi_bus_config_t bus_config   = {
           .bus_id             = 0,
           .num_data_lanes     = BSP_LCD_MIPI_DSI_LANE_NUM,
-          .phy_clk_src        = MIPI_DSI_PHY_CLK_SRC_DEFAULT,
           .lane_bit_rate_mbps = BSP_LCD_MIPI_DSI_LANE_BITRATE_MBPS,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&bus_config, &mipi_dsi_bus), TAG, "New DSI bus init failed");
@@ -1223,7 +1388,8 @@ esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_l
         .virtual_channel    = 0,
         .dpi_clk_src        = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
         .dpi_clock_freq_mhz = 60,  // 720*1280 RGB24 60Hz RGB24 // 80,
-        .pixel_format       = LCD_COLOR_PIXEL_FORMAT_RGB565,
+        .in_color_format    = LCD_COLOR_FMT_RGB565,
+        .out_color_format   = LCD_COLOR_FMT_RGB565,
         .num_fbs            = 1,
         .video_timing =
             {
@@ -1236,8 +1402,8 @@ esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_l
                 .vsync_pulse_width = 4,
                 .vsync_front_porch = 20,
             },
-        .flags.use_dma2d = true,
     };
+    dpi_config.flags.use_dma2d = true;
 
     ili9881c_vendor_config_t vendor_config = {
         .init_cmds      = tab5_lcd_ili9881c_specific_init_code_default,
@@ -1385,7 +1551,6 @@ esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* con
     esp_lcd_dsi_bus_config_t bus_config = {
         .bus_id             = 0,
         .num_data_lanes     = 2,  // ST7123/ST7121 uses 2 data lanes
-        .phy_clk_src        = MIPI_DSI_PHY_CLK_SRC_DEFAULT,
         .lane_bit_rate_mbps = 965,  // ST7123/ST7121 lane bitrate
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&bus_config, &mipi_dsi_bus), TAG, "New DSI bus init failed");
@@ -1404,7 +1569,8 @@ esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* con
         .virtual_channel    = 0,
         .dpi_clk_src        = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
         .dpi_clock_freq_mhz = 70,  // DPI clock frequency
-        .pixel_format       = LCD_COLOR_PIXEL_FORMAT_RGB565,
+        .in_color_format    = LCD_COLOR_FMT_RGB565,
+        .out_color_format   = LCD_COLOR_FMT_RGB565,
         .num_fbs            = 1,
         .video_timing =
             {
@@ -1417,11 +1583,8 @@ esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* con
                 .vsync_back_porch  = is_st7121 ? 24 : 8,
                 .vsync_front_porch = is_st7121 ? 200 : 220,
             },
-        .flags =
-            {
-                .use_dma2d = true,
-            },
     };
+    dpi_config.flags.use_dma2d = true;
 
     st7123_vendor_config_t vendor_config = {
         .init_cmds = is_st7121 ? NULL : st7123_vendor_specific_init_default,
@@ -1527,46 +1690,46 @@ static lv_display_t* bsp_display_lcd_init(const bsp_display_cfg_t* cfg)
 
     /* Add LCD screen */
     ESP_LOGD(TAG, "Add LCD screen");
-    const lvgl_port_display_cfg_t disp_cfg = {
-        .io_handle      = lcd_panels.io,
-        .panel_handle   = lcd_panels.panel,
-        .control_handle = lcd_panels.control,
-        .buffer_size    = cfg->buffer_size,
-        .double_buffer  = cfg->double_buffer,
-        .hres           = BSP_LCD_H_RES,
-        .vres           = BSP_LCD_V_RES,
-        .monochrome     = false,
-        /* Rotation values must be same as used in esp_lcd for initial settings of the screen */
-        .rotation =
-            {
-                .swap_xy  = false,
-                .mirror_x = false,
-                .mirror_y = false,
-            },
+    const lvgl_port_display_cfg_t disp_cfg =
+    {.io_handle      = lcd_panels.io,
+     .panel_handle   = lcd_panels.panel,
+     .control_handle = lcd_panels.control,
+     .buffer_size    = cfg->buffer_size,
+     .double_buffer  = cfg->double_buffer,
+     .hres           = BSP_LCD_H_RES,
+     .vres           = BSP_LCD_V_RES,
+     .monochrome     = false,
+     /* Rotation values must be same as used in esp_lcd for initial settings of the screen */
+     .rotation =
+         {
+             .swap_xy  = false,
+             .mirror_x = false,
+             .mirror_y = false,
+         },
 #if LVGL_VERSION_MAJOR >= 9
 #if CONFIG_BSP_LCD_COLOR_FORMAT_RGB888
-        .color_format = LV_COLOR_FORMAT_RGB888,
+     .color_format = LV_COLOR_FORMAT_RGB888,
 #else
-        .color_format = LV_COLOR_FORMAT_RGB565,
+     .color_format = LV_COLOR_FORMAT_RGB565,
 #endif
 #endif
-        .flags = {
-            .buff_dma    = cfg->flags.buff_dma,
-            .buff_spiram = cfg->flags.buff_spiram,
+     .flags = {
+         .buff_dma    = cfg->flags.buff_dma,
+         .buff_spiram = cfg->flags.buff_spiram,
 #if LVGL_VERSION_MAJOR >= 9
-            .swap_bytes = (BSP_LCD_BIGENDIAN ? true : false),
+         .swap_bytes = (BSP_LCD_BIGENDIAN ? true : false),
 #endif
 #if CONFIG_BSP_DISPLAY_LVGL_AVOID_TEAR
-            .sw_rotate = false, /* Avoid tearing is not supported for SW rotation */
+         .sw_rotate = false, /* Avoid tearing is not supported for SW rotation */
 #else
-            .sw_rotate = cfg->flags.sw_rotate, /* Only SW rotation is supported for 90° and 270° */
+         .sw_rotate   = cfg->flags.sw_rotate, /* Only SW rotation is supported for 90° and 270° */
 #endif
 #if CONFIG_BSP_DISPLAY_LVGL_FULL_REFRESH
-            .full_refresh = true,
+         .full_refresh = true,
 #elif CONFIG_BSP_DISPLAY_LVGL_DIRECT_MODE
-            .direct_mode = true,
+         .direct_mode = true,
 #endif
-        }};
+     } };
 
     const lvgl_port_display_dsi_cfg_t dpi_cfg = {.flags = {
 #if CONFIG_BSP_DISPLAY_LVGL_AVOID_TEAR
@@ -1651,8 +1814,7 @@ static lv_indev_t* bsp_display_indev_init_to_st7123(lv_display_t* disp)
     };
     tp_io_config.scl_speed_hz = CONFIG_BSP_I2C_CLK_SPEED_HZ;
 
-    ret = esp_lcd_new_panel_io_i2c_v2(bsp_i2c_get_handle(), &tp_io_config, &tp_io_handle);
-    // ret = esp_lcd_new_panel_io_i2c(bsp_i2c_get_handle(), &tp_io_config, &tp_io_handle);
+    ret = esp_lcd_new_panel_io_i2c(bsp_i2c_get_handle(), &tp_io_config, &tp_io_handle);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to create ST7123 touch I2C IO: %s", esp_err_to_name(ret));
         return NULL;
