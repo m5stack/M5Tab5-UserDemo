@@ -26,17 +26,17 @@ static constexpr int16_t _label_current_pos_y = -303;
 static constexpr uint32_t _label_color        = 0x333333;
 
 #if TAB5_BOARD_TAB5X
-static constexpr int16_t _chg_arrow_up_pos_x   = 286;
-static constexpr int16_t _chg_arrow_up_pos_y   = -280;
-static constexpr int16_t _chg_arrow_down_pos_x = 216;
-static constexpr int16_t _chg_arrow_down_pos_y = -263;
+static constexpr int16_t _chg_arrow_up_pos_x           = 286;
+static constexpr int16_t _chg_arrow_up_pos_y           = -280;
+static constexpr int16_t _chg_arrow_down_pos_x         = 216;
+static constexpr int16_t _chg_arrow_down_pos_y         = -263;
 static const lv_image_dsc_t* const _chg_arrow_up_img   = &chg_arrow_up_tab5x;
 static const lv_image_dsc_t* const _chg_arrow_down_img = &chg_arrow_down_tab5x;
 #else
-static constexpr int16_t _chg_arrow_up_pos_x   = 286;
-static constexpr int16_t _chg_arrow_up_pos_y   = -281;
-static constexpr int16_t _chg_arrow_down_pos_x = 216;
-static constexpr int16_t _chg_arrow_down_pos_y = -264;
+static constexpr int16_t _chg_arrow_up_pos_x           = 286;
+static constexpr int16_t _chg_arrow_up_pos_y           = -281;
+static constexpr int16_t _chg_arrow_down_pos_x         = 216;
+static constexpr int16_t _chg_arrow_down_pos_y         = -264;
 static const lv_image_dsc_t* const _chg_arrow_up_img   = &chg_arrow_up;
 static const lv_image_dsc_t* const _chg_arrow_down_img = &chg_arrow_down;
 #endif

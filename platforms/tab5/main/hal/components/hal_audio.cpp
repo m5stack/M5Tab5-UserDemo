@@ -23,7 +23,7 @@
 static const char* TAG = "audio";
 
 static uint8_t _current_speaker_volume = 60;
-static float _current_microphone_gain   = -1.0f;
+static float _current_microphone_gain  = -1.0f;
 static std::mutex _audio_tx_mutex;
 static std::mutex _audio_rx_config_mutex;
 
@@ -75,7 +75,7 @@ void HalEsp32::audioRecord(std::vector<int16_t>& data, uint16_t durationMs, floa
 
     // ESP_LOGI(TAG, "start record");
     bsp_codec_config_t* codec_handle = bsp_get_codec_handle();
-    size_t bytes_read = 0;
+    size_t bytes_read                = 0;
     codec_handle->i2s_read((char*)data.data(), (48000 * 4 * durationMs / 1000) * sizeof(uint16_t), &bytes_read,
                            portMAX_DELAY);
     // ESP_LOGI(TAG, "record done, %d bytes", bytes_read);
@@ -103,15 +103,15 @@ void _audio_play_task(void* param)
             std::unique_lock<std::mutex> tx_lock(_audio_tx_mutex, std::try_to_lock);
             if (tx_lock.owns_lock()) {
                 bsp_codec_config_t* codec_handle = bsp_get_codec_handle();
-                size_t bytes_written = 0;
-                esp_err_t ret = codec_handle->set_volume(_current_speaker_volume);
+                size_t bytes_written             = 0;
+                esp_err_t ret                    = codec_handle->set_volume(_current_speaker_volume);
                 if (ret == ESP_OK) {
                     ret = codec_handle->i2s_reconfig_clk_fn(48000, 16, I2S_SLOT_MODE_STEREO);
                 }
                 if (ret == ESP_OK) {
                     const size_t bytes_to_write = _audio_task_data.audio_data.size() * sizeof(uint16_t);
-                    ret = codec_handle->i2s_write(_audio_task_data.audio_data.data(), bytes_to_write,
-                                                  &bytes_written, portMAX_DELAY);
+                    ret = codec_handle->i2s_write(_audio_task_data.audio_data.data(), bytes_to_write, &bytes_written,
+                                                  portMAX_DELAY);
                     if (ret == ESP_OK && bytes_written != bytes_to_write) {
                         ret = ESP_FAIL;
                     }
@@ -148,7 +148,7 @@ void HalEsp32::audioPlay(std::vector<int16_t>& data, bool async)
 
         if (!_audio_task_data.is_task_running) {
             _audio_task_data.is_task_running = true;
-            BaseType_t task_ret = xTaskCreate(_audio_play_task, "audio", 4096, nullptr, 5, nullptr);
+            BaseType_t task_ret              = xTaskCreate(_audio_play_task, "audio", 4096, nullptr, 5, nullptr);
             if (task_ret != pdPASS) {
                 _audio_task_data.is_task_running = false;
                 mclog::tagError(TAG, "failed to create async audio task");
@@ -161,8 +161,8 @@ void HalEsp32::audioPlay(std::vector<int16_t>& data, bool async)
     } else {
         std::lock_guard<std::mutex> tx_lock(_audio_tx_mutex);
         bsp_codec_config_t* codec_handle = bsp_get_codec_handle();
-        size_t bytes_written = 0;
-        esp_err_t ret = codec_handle->set_volume(_current_speaker_volume);
+        size_t bytes_written             = 0;
+        esp_err_t ret                    = codec_handle->set_volume(_current_speaker_volume);
         if (ret == ESP_OK) {
             ret = codec_handle->i2s_reconfig_clk_fn(48000, 16, I2S_SLOT_MODE_STEREO);
         }
@@ -230,8 +230,8 @@ static void _rec_test_task(void* param)
         }
 
         size_t bytes_read = 0;
-        read_ret = codec_handle->i2s_read((char*)(read_buf + total_read_samples), bytes_to_read, &bytes_read,
-                                          portMAX_DELAY);
+        read_ret =
+            codec_handle->i2s_read((char*)(read_buf + total_read_samples), bytes_to_read, &bytes_read, portMAX_DELAY);
         if (read_ret != ESP_OK || bytes_read == 0) {
             ESP_LOGE(TAG, "record read failed: ret=%s, bytes=%u", esp_err_to_name(read_ret),
                      static_cast<unsigned>(bytes_read));
@@ -282,13 +282,13 @@ static void _rec_test_task(void* param)
 
     mclog::tagInfo(TAG, "start playback");
     const size_t expected_write_bytes = audio_buffer_size * sizeof(uint16_t);
-    esp_err_t write_ret = codec_handle->i2s_write(_rec_test_data.audio_buffer, expected_write_bytes, &bytes_written,
-                                                   portMAX_DELAY);
+    esp_err_t write_ret =
+        codec_handle->i2s_write(_rec_test_data.audio_buffer, expected_write_bytes, &bytes_written, portMAX_DELAY);
     mclog::tagInfo(TAG, "playback done: {}/{} bytes", bytes_written, expected_write_bytes);
 
     if (clk_ret != ESP_OK || write_ret != ESP_OK || bytes_written != expected_write_bytes) {
-        ESP_LOGE(TAG, "Microphone playback failed: clk=%s write=%s bytes=%u/%u",
-                 esp_err_to_name(clk_ret), esp_err_to_name(write_ret), static_cast<unsigned>(bytes_written),
+        ESP_LOGE(TAG, "Microphone playback failed: clk=%s write=%s bytes=%u/%u", esp_err_to_name(clk_ret),
+                 esp_err_to_name(write_ret), static_cast<unsigned>(bytes_written),
                  static_cast<unsigned>(expected_write_bytes));
     }
 
@@ -455,9 +455,9 @@ static esp_err_t run_music_session(Mp3PlayTarget_t target)
         return ESP_ERR_INVALID_STATE;
     }
 
-    esp_err_t ret = ESP_OK;
+    esp_err_t ret       = ESP_OK;
     bool player_created = false;
-    FILE* fp = nullptr;
+    FILE* fp            = nullptr;
 
     do {
         if (music_stop_requested()) {
@@ -516,7 +516,7 @@ static esp_err_t run_music_session(Mp3PlayTarget_t target)
         // Ownership transfers to audio_player only after the play event is queued successfully.
         fp = nullptr;
 
-        bool stop_sent = false;
+        bool stop_sent              = false;
         const TickType_t start_tick = xTaskGetTickCount();
         while (true) {
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20));
@@ -578,10 +578,9 @@ static void _music_play_task(void* param)
 
     {
         std::lock_guard<std::mutex> lock(_music_test_data.mutex);
-        _music_test_data.lastError = ret;
+        _music_test_data.lastError  = ret;
         _music_test_data.taskHandle = nullptr;
-        _music_test_data.state = (ret == ESP_OK) ? hal::HalBase::MUSIC_PLAY_IDLE
-                                                  : hal::HalBase::MUSIC_PLAY_ERROR;
+        _music_test_data.state      = (ret == ESP_OK) ? hal::HalBase::MUSIC_PLAY_IDLE : hal::HalBase::MUSIC_PLAY_ERROR;
     }
     vTaskDeleteWithCaps(nullptr);
 }
@@ -594,16 +593,15 @@ static void try_create_music_play_task(Mp3PlayTarget_t target)
         return;
     }
 
-    _music_test_data.state = hal::HalBase::MUSIC_PLAY_STARTING;
-    _music_test_data.target = target;
+    _music_test_data.state     = hal::HalBase::MUSIC_PLAY_STARTING;
+    _music_test_data.target    = target;
     _music_test_data.lastError = ESP_OK;
-    BaseType_t task_ret = xTaskCreateWithCaps(_music_play_task, "music", 4096, nullptr, 5,
-                                              &_music_test_data.taskHandle,
+    BaseType_t task_ret = xTaskCreateWithCaps(_music_play_task, "music", 4096, nullptr, 5, &_music_test_data.taskHandle,
                                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (task_ret != pdPASS) {
         _music_test_data.taskHandle = nullptr;
-        _music_test_data.lastError = ESP_ERR_NO_MEM;
-        _music_test_data.state = hal::HalBase::MUSIC_PLAY_ERROR;
+        _music_test_data.lastError  = ESP_ERR_NO_MEM;
+        _music_test_data.state      = hal::HalBase::MUSIC_PLAY_ERROR;
         mclog::tagError(TAG, "failed to create music task");
     }
 }

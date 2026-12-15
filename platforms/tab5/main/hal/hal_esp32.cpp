@@ -54,8 +54,8 @@ void HalEsp32::init()
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
     const bool chip_is_v3 = chip_info.revision >= 300;
-    mclog::tagInfo(_tag, "chip revision v{}.{}, board variant: {}", chip_info.revision / 100,
-                   chip_info.revision % 100, TAB5_BOARD_TAB5X ? "Tab5X" : "Tab5");
+    mclog::tagInfo(_tag, "chip revision v{}.{}, board variant: {}", chip_info.revision / 100, chip_info.revision % 100,
+                   TAB5_BOARD_TAB5X ? "Tab5X" : "Tab5");
     if (chip_is_v3 != (TAB5_BOARD_TAB5X == 1)) {
         mclog::tagWarn(_tag, "board variant does not match the chip revision");
     }

@@ -32,16 +32,16 @@
 
 static const char* TAG = "camera";
 
-#define EXAMPLE_VIDEO_BUFFER_COUNT 2
-#define CAMERA_DISPLAY_BUFFER_COUNT 2
-#define MEMORY_TYPE                V4L2_MEMORY_MMAP
-#define CAM_DEV_PATH               ESP_VIDEO_MIPI_CSI_DEVICE_NAME
-#define CAMERA_TASK_STACK_SIZE     (8 * 1024)
-#define CAMERA_TASK_PRIORITY       5
-#define CAMERA_REFRESH_TIMEOUT_MS   1000
-#define CAMERA_REGISTER_TIMEOUT_MS  1000
+#define EXAMPLE_VIDEO_BUFFER_COUNT    2
+#define CAMERA_DISPLAY_BUFFER_COUNT   2
+#define MEMORY_TYPE                   V4L2_MEMORY_MMAP
+#define CAM_DEV_PATH                  ESP_VIDEO_MIPI_CSI_DEVICE_NAME
+#define CAMERA_TASK_STACK_SIZE        (8 * 1024)
+#define CAMERA_TASK_PRIORITY          5
+#define CAMERA_REFRESH_TIMEOUT_MS     1000
+#define CAMERA_REGISTER_TIMEOUT_MS    1000
 #define CAMERA_REGISTER_LOCK_SLICE_MS 20
-#define CAMERA_INVALID_LOG_INTERVAL 30
+#define CAMERA_INVALID_LOG_INTERVAL   30
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof(arr[0]))
 #endif
@@ -79,27 +79,26 @@ enum class CameraState {
 
 struct CameraContext {
     std::mutex mutex;
-    CameraState state = CameraState::CLOSED;
-    TaskHandle_t task_handle = nullptr;
-    SemaphoreHandle_t task_exited = nullptr;
-    SemaphoreHandle_t refresh_done = nullptr;
-    lv_obj_t* canvas = nullptr;
-    lv_display_t* display = nullptr;
-    esp_err_t last_error = ESP_OK;
-    bool video_initialized = false;
-    bool canvas_uses_display_buffer = false;
-    bool refresh_callback_registered = false;
-    bool refresh_pending = false;
-    cam_t* camera = nullptr;
-    ppa_client_handle_t ppa_handle = nullptr;
+    CameraState state                                     = CameraState::CLOSED;
+    TaskHandle_t task_handle                              = nullptr;
+    SemaphoreHandle_t task_exited                         = nullptr;
+    SemaphoreHandle_t refresh_done                        = nullptr;
+    lv_obj_t* canvas                                      = nullptr;
+    lv_display_t* display                                 = nullptr;
+    esp_err_t last_error                                  = ESP_OK;
+    bool video_initialized                                = false;
+    bool canvas_uses_display_buffer                       = false;
+    bool refresh_callback_registered                      = false;
+    bool refresh_pending                                  = false;
+    cam_t* camera                                         = nullptr;
+    ppa_client_handle_t ppa_handle                        = nullptr;
     uint8_t* display_buffers[CAMERA_DISPLAY_BUFFER_COUNT] = {};
-    uint8_t* front_buffer = nullptr;
-    uint8_t* back_buffer = nullptr;
+    uint8_t* front_buffer                                 = nullptr;
+    uint8_t* back_buffer                                  = nullptr;
 };
 
 static CameraContext camera_ctx;
 static uint16_t camera_canvas_placeholder;
-
 
 static const char* camera_state_name(CameraState state)
 {
@@ -133,7 +132,7 @@ static bool camera_mark_streaming()
     }
     if (camera_ctx.state != CameraState::STARTING) {
         camera_ctx.last_error = ESP_ERR_INVALID_STATE;
-        camera_ctx.state = CameraState::ERROR;
+        camera_ctx.state      = CameraState::ERROR;
         return false;
     }
     camera_ctx.state = CameraState::STREAMING;
@@ -152,7 +151,7 @@ static void camera_display_refresh_ready_cb(lv_event_t* event)
         std::lock_guard<std::mutex> lock(context->mutex);
         if (context->refresh_callback_registered && context->refresh_pending) {
             context->refresh_pending = false;
-            refresh_done = context->refresh_done;
+            refresh_done             = context->refresh_done;
         }
     }
     if (refresh_done != nullptr) {
@@ -165,7 +164,7 @@ static esp_err_t camera_register_refresh_callback(lv_obj_t* canvas)
     if (canvas == nullptr) {
         return ESP_ERR_INVALID_ARG;
     }
-    const TickType_t start_tick = xTaskGetTickCount();
+    const TickType_t start_tick    = xTaskGetTickCount();
     const TickType_t timeout_ticks = pdMS_TO_TICKS(CAMERA_REGISTER_TIMEOUT_MS);
     while (true) {
         if (camera_stop_requested()) {
@@ -177,10 +176,10 @@ static esp_err_t camera_register_refresh_callback(lv_obj_t* canvas)
                      static_cast<unsigned>(CAMERA_REGISTER_TIMEOUT_MS));
             return ESP_ERR_TIMEOUT;
         }
-        const TickType_t remaining = timeout_ticks - elapsed;
+        const TickType_t remaining  = timeout_ticks - elapsed;
         const uint32_t remaining_ms = static_cast<uint32_t>(remaining * portTICK_PERIOD_MS);
-        const uint32_t wait_ms = remaining_ms < CAMERA_REGISTER_LOCK_SLICE_MS
-                                     ? remaining_ms : CAMERA_REGISTER_LOCK_SLICE_MS;
+        const uint32_t wait_ms =
+            remaining_ms < CAMERA_REGISTER_LOCK_SLICE_MS ? remaining_ms : CAMERA_REGISTER_LOCK_SLICE_MS;
         // A zero timeout means an infinite wait in lvgl_port_lock, so always
         // pass a positive slice. Never hold camera_ctx.mutex while waiting.
         if (bsp_display_lock(wait_ms > 0 ? wait_ms : 1)) {
@@ -193,7 +192,7 @@ static esp_err_t camera_register_refresh_callback(lv_obj_t* canvas)
         return ESP_ERR_INVALID_STATE;
     }
 
-    lv_display_t* display = lv_obj_get_display(canvas);
+    lv_display_t* display          = lv_obj_get_display(canvas);
     SemaphoreHandle_t refresh_done = nullptr;
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
@@ -209,9 +208,9 @@ static esp_err_t camera_register_refresh_callback(lv_obj_t* canvas)
     lv_display_add_event_cb(display, camera_display_refresh_ready_cb, LV_EVENT_REFR_READY, &camera_ctx);
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
-        camera_ctx.display = display;
+        camera_ctx.display                     = display;
         camera_ctx.refresh_callback_registered = true;
-        camera_ctx.refresh_pending = false;
+        camera_ctx.refresh_pending             = false;
     }
     bsp_display_unlock();
     return ESP_OK;
@@ -219,13 +218,13 @@ static esp_err_t camera_register_refresh_callback(lv_obj_t* canvas)
 
 static void camera_unregister_refresh_callback()
 {
-    lv_display_t* display = nullptr;
-    bool registered = false;
+    lv_display_t* display          = nullptr;
+    bool registered                = false;
     SemaphoreHandle_t refresh_done = nullptr;
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
-        display = camera_ctx.display;
-        registered = camera_ctx.refresh_callback_registered;
+        display      = camera_ctx.display;
+        registered   = camera_ctx.refresh_callback_registered;
         refresh_done = camera_ctx.refresh_done;
     }
 
@@ -237,8 +236,8 @@ static void camera_unregister_refresh_callback()
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
         camera_ctx.refresh_callback_registered = false;
-        camera_ctx.refresh_pending = false;
-        camera_ctx.display = nullptr;
+        camera_ctx.refresh_pending             = false;
+        camera_ctx.display                     = nullptr;
     }
     if (refresh_done != nullptr) {
         xSemaphoreGive(refresh_done);
@@ -299,10 +298,10 @@ static bool camera_canvas_attach(lv_obj_t* canvas, uint8_t* front_buffer, uint8_
             lv_canvas_set_buffer(canvas, front_buffer, CAMERA_WIDTH, CAMERA_HEIGHT, LV_COLOR_FORMAT_RGB565);
             lv_obj_invalidate(canvas);
             camera_ctx.canvas_uses_display_buffer = true;
-            camera_ctx.refresh_pending = true;
-            camera_ctx.front_buffer = front_buffer;
-            camera_ctx.back_buffer = next_back_buffer;
-            attached = true;
+            camera_ctx.refresh_pending            = true;
+            camera_ctx.front_buffer               = front_buffer;
+            camera_ctx.back_buffer                = next_back_buffer;
+            attached                              = true;
         }
     }
     bsp_display_unlock();
@@ -328,10 +327,10 @@ static void camera_canvas_detach(lv_obj_t* canvas)
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
         if (camera_ctx.canvas == canvas) {
             camera_ctx.canvas_uses_display_buffer = false;
-            camera_ctx.refresh_pending = false;
-            camera_ctx.front_buffer = nullptr;
-            camera_ctx.back_buffer = nullptr;
-            refresh_done = camera_ctx.refresh_done;
+            camera_ctx.refresh_pending            = false;
+            camera_ctx.front_buffer               = nullptr;
+            camera_ctx.back_buffer                = nullptr;
+            refresh_done                          = camera_ctx.refresh_done;
         }
     }
     bsp_display_unlock();
@@ -351,7 +350,7 @@ static int app_video_open(const char* dev, example_fmt_t init_fmt)
 {
     struct v4l2_format default_format = {};
     struct v4l2_capability capability = {};
-    const int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    const int type                    = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
     int fd = open(dev, O_RDONLY);
     if (fd < 0) {
@@ -364,8 +363,8 @@ static int app_video_open(const char* dev, example_fmt_t init_fmt)
         goto fail;
     }
 
-    ESP_LOGI(TAG, "version: %d.%d.%d", (uint16_t)(capability.version >> 16),
-             (uint8_t)(capability.version >> 8), (uint8_t)capability.version);
+    ESP_LOGI(TAG, "version: %d.%d.%d", (uint16_t)(capability.version >> 16), (uint8_t)(capability.version >> 8),
+             (uint8_t)capability.version);
     ESP_LOGI(TAG, "driver:  %s", capability.driver);
     ESP_LOGI(TAG, "card:    %s", capability.card);
     ESP_LOGI(TAG, "bus:     %s", capability.bus_info);
@@ -376,14 +375,13 @@ static int app_video_open(const char* dev, example_fmt_t init_fmt)
         goto fail;
     }
 
-    ESP_LOGI(TAG, "width=%" PRIu32 " height=%" PRIu32, default_format.fmt.pix.width,
-             default_format.fmt.pix.height);
+    ESP_LOGI(TAG, "width=%" PRIu32 " height=%" PRIu32, default_format.fmt.pix.width, default_format.fmt.pix.height);
 
     if (default_format.fmt.pix.pixelformat != init_fmt) {
-        struct v4l2_format format = {};
-        format.type = type;
-        format.fmt.pix.width = default_format.fmt.pix.width;
-        format.fmt.pix.height = default_format.fmt.pix.height;
+        struct v4l2_format format  = {};
+        format.type                = type;
+        format.fmt.pix.width       = default_format.fmt.pix.width;
+        format.fmt.pix.height      = default_format.fmt.pix.height;
         format.fmt.pix.pixelformat = init_fmt;
 
         if (ioctl(fd, VIDIOC_S_FMT, &format) != 0) {
@@ -421,7 +419,7 @@ static esp_err_t delete_cam(cam_t** camera_ptr)
         return ESP_OK;
     }
 
-    cam_t* camera = *camera_ptr;
+    cam_t* camera    = *camera_ptr;
     esp_err_t result = camera_stream_off(camera);
 
     for (uint32_t i = 0; i < camera->buffer_count && i < ARRAY_SIZE(camera->buffer); ++i) {
@@ -430,16 +428,16 @@ static esp_err_t delete_cam(cam_t** camera_ptr)
                 ESP_LOGE(TAG, "munmap buffer %" PRIu32 " failed: errno=%d (%s)", i, errno, strerror(errno));
                 result = ESP_FAIL;
             }
-            camera->buffer[i] = nullptr;
+            camera->buffer[i]        = nullptr;
             camera->buffer_length[i] = 0;
         }
     }
 
     if (camera->buffers_requested && camera->fd >= 0) {
         struct v4l2_requestbuffers req = {};
-        req.count = 0;
-        req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        req.memory = MEMORY_TYPE;
+        req.count                      = 0;
+        req.type                       = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        req.memory                     = MEMORY_TYPE;
         if (ioctl(camera->fd, VIDIOC_REQBUFS, &req) != 0) {
             ESP_LOGE(TAG, "VIDIOC_REQBUFS(count=0) failed: errno=%d (%s)", errno, strerror(errno));
             result = ESP_FAIL;
@@ -468,7 +466,7 @@ static esp_err_t new_cam(int cam_fd, cam_t** ret_camera)
     *ret_camera = nullptr;
 
     struct v4l2_format format = {};
-    format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    format.type               = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     if (ioctl(cam_fd, VIDIOC_G_FMT, &format) != 0) {
         ESP_LOGE(TAG, "Failed to get camera format: errno=%d (%s)", errno, strerror(errno));
         close(cam_fd);
@@ -481,54 +479,51 @@ static esp_err_t new_cam(int cam_fd, cam_t** ret_camera)
         return ESP_ERR_NO_MEM;
     }
 
-    camera->fd = cam_fd;
-    camera->width = format.fmt.pix.width;
-    camera->height = format.fmt.pix.height;
-    camera->pixel_format = format.fmt.pix.pixelformat;
+    camera->fd             = cam_fd;
+    camera->width          = format.fmt.pix.width;
+    camera->height         = format.fmt.pix.height;
+    camera->pixel_format   = format.fmt.pix.pixelformat;
     camera->bytes_per_line = format.fmt.pix.bytesperline;
-    camera->size_image = format.fmt.pix.sizeimage;
+    camera->size_image     = format.fmt.pix.sizeimage;
     ESP_LOGI(TAG,
-             "Camera format: width=%" PRIu32 " height=%" PRIu32 " format=0x%08" PRIx32
-             " bytesperline=%" PRIu32 " sizeimage=%" PRIu32,
+             "Camera format: width=%" PRIu32 " height=%" PRIu32 " format=0x%08" PRIx32 " bytesperline=%" PRIu32
+             " sizeimage=%" PRIu32,
              camera->width, camera->height, camera->pixel_format, camera->bytes_per_line, camera->size_image);
 
     struct v4l2_requestbuffers req = {};
-    req.count = ARRAY_SIZE(camera->buffer);
-    req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    req.memory = MEMORY_TYPE;
+    req.count                      = ARRAY_SIZE(camera->buffer);
+    req.type                       = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    req.memory                     = MEMORY_TYPE;
     if (ioctl(camera->fd, VIDIOC_REQBUFS, &req) != 0 || req.count == 0) {
         ESP_LOGE(TAG, "Failed to request camera buffers: errno=%d (%s)", errno, strerror(errno));
         delete_cam(&camera);
         return ESP_FAIL;
     }
     camera->buffers_requested = true;
-    camera->buffer_count = req.count < ARRAY_SIZE(camera->buffer) ? req.count : ARRAY_SIZE(camera->buffer);
+    camera->buffer_count      = req.count < ARRAY_SIZE(camera->buffer) ? req.count : ARRAY_SIZE(camera->buffer);
 
     for (uint32_t i = 0; i < camera->buffer_count; ++i) {
         struct v4l2_buffer buf = {};
-        buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        buf.memory = MEMORY_TYPE;
-        buf.index = i;
+        buf.type               = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        buf.memory             = MEMORY_TYPE;
+        buf.index              = i;
         if (ioctl(camera->fd, VIDIOC_QUERYBUF, &buf) != 0) {
-            ESP_LOGE(TAG, "Failed to query camera buffer %" PRIu32 ": errno=%d (%s)", i, errno,
-                     strerror(errno));
+            ESP_LOGE(TAG, "Failed to query camera buffer %" PRIu32 ": errno=%d (%s)", i, errno, strerror(errno));
             delete_cam(&camera);
             return ESP_FAIL;
         }
 
         void* mapped = mmap(nullptr, buf.length, PROT_READ | PROT_WRITE, MAP_SHARED, camera->fd, buf.m.offset);
         if (mapped == MAP_FAILED) {
-            ESP_LOGE(TAG, "Failed to map camera buffer %" PRIu32 ": errno=%d (%s)", i, errno,
-                     strerror(errno));
+            ESP_LOGE(TAG, "Failed to map camera buffer %" PRIu32 ": errno=%d (%s)", i, errno, strerror(errno));
             delete_cam(&camera);
             return ESP_FAIL;
         }
-        camera->buffer[i] = static_cast<uint8_t*>(mapped);
+        camera->buffer[i]        = static_cast<uint8_t*>(mapped);
         camera->buffer_length[i] = buf.length;
 
         if (ioctl(camera->fd, VIDIOC_QBUF, &buf) != 0) {
-            ESP_LOGE(TAG, "Failed to queue camera buffer %" PRIu32 ": errno=%d (%s)", i, errno,
-                     strerror(errno));
+            ESP_LOGE(TAG, "Failed to queue camera buffer %" PRIu32 ": errno=%d (%s)", i, errno, strerror(errno));
             delete_cam(&camera);
             return ESP_FAIL;
         }
@@ -556,23 +551,23 @@ static esp_err_t ensure_video_initialized()
     }
 
     static esp_video_init_csi_config_t csi_config = {
-        .sccb_config = {
-            .init_sccb = false,
-            .i2c_handle = nullptr,
-            .freq = 400000,
-        },
-        .reset_pin = GPIO_NUM_NC,
-        .pwdn_pin = GPIO_NUM_NC,
+        .sccb_config =
+            {
+                .init_sccb  = false,
+                .i2c_handle = nullptr,
+                .freq       = 400000,
+            },
+        .reset_pin     = GPIO_NUM_NC,
+        .pwdn_pin      = GPIO_NUM_NC,
         .dont_init_ldo = true,
     };
     csi_config.sccb_config.i2c_handle = bsp_i2c_get_handle();
 
     esp_video_init_config_t camera_config = {};
-    camera_config.csi = &csi_config;
+    camera_config.csi                     = &csi_config;
 
     ESP_LOGI(TAG, "Initializing esp_video");
-    esp_err_t ret = esp_video_init_with_flags(
-        &camera_config, ESP_VIDEO_INIT_FLAGS_ISP | ESP_VIDEO_INIT_FLAGS_MIPI_CSI);
+    esp_err_t ret = esp_video_init_with_flags(&camera_config, ESP_VIDEO_INIT_FLAGS_ISP | ESP_VIDEO_INIT_FLAGS_MIPI_CSI);
     if (ret == ESP_OK) {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
         camera_ctx.video_initialized = true;
@@ -591,15 +586,15 @@ static esp_err_t ensure_video_initialized()
 // esp_video loads the sensor init table only in esp_video_init(); stream on/off does not
 // reload it, so the value holds once written. It is written on every camera open anyway.
 // Raise the target (e.g. 0x008) if the darkest areas look crushed or noisy.
-#define SC202CS_SCCB_ADDRESS          0x36
-#define SC202CS_CHIP_ID               0xeb52
-#define SC202CS_REG_CHIP_ID_H         0x3107
-#define SC202CS_REG_CHIP_ID_L         0x3108
-#define SC202CS_REG_BLC_TARGET_H      0x3907  // Bits [4:0]; bits [7:5] are kept
-#define SC202CS_REG_BLC_TARGET_L      0x3908
-#define SC202CS_LEGACY_P4_BLC_TARGET  0x000
-#define SC202CS_SCCB_FREQ_HZ          400000
-#define SC202CS_SCCB_TIMEOUT_MS       50
+#define SC202CS_SCCB_ADDRESS         0x36
+#define SC202CS_CHIP_ID              0xeb52
+#define SC202CS_REG_CHIP_ID_H        0x3107
+#define SC202CS_REG_CHIP_ID_L        0x3108
+#define SC202CS_REG_BLC_TARGET_H     0x3907  // Bits [4:0]; bits [7:5] are kept
+#define SC202CS_REG_BLC_TARGET_L     0x3908
+#define SC202CS_LEGACY_P4_BLC_TARGET 0x000
+#define SC202CS_SCCB_FREQ_HZ         400000
+#define SC202CS_SCCB_TIMEOUT_MS      50
 
 static esp_err_t sc202cs_read_reg(i2c_master_dev_handle_t dev, uint16_t reg, uint8_t* value)
 {
@@ -632,11 +627,11 @@ static void legacy_p4_clear_sensor_black_level()
     }
 
     i2c_device_config_t dev_cfg = {};
-    dev_cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    dev_cfg.device_address = SC202CS_SCCB_ADDRESS;
-    dev_cfg.scl_speed_hz = SC202CS_SCCB_FREQ_HZ;
+    dev_cfg.dev_addr_length     = I2C_ADDR_BIT_LEN_7;
+    dev_cfg.device_address      = SC202CS_SCCB_ADDRESS;
+    dev_cfg.scl_speed_hz        = SC202CS_SCCB_FREQ_HZ;
     i2c_master_dev_handle_t dev = nullptr;
-    esp_err_t ret = i2c_master_bus_add_device(bus, &dev_cfg, &dev);
+    esp_err_t ret               = i2c_master_bus_add_device(bus, &dev_cfg, &dev);
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "SC202CS black level: failed to add I2C device: %s", esp_err_to_name(ret));
         return;
@@ -645,24 +640,23 @@ static void legacy_p4_clear_sensor_black_level()
     do {
         uint8_t id_h = 0;
         uint8_t id_l = 0;
-        ret = sc202cs_read_reg(dev, SC202CS_REG_CHIP_ID_H, &id_h);
+        ret          = sc202cs_read_reg(dev, SC202CS_REG_CHIP_ID_H, &id_h);
         if (ret == ESP_OK) {
             ret = sc202cs_read_reg(dev, SC202CS_REG_CHIP_ID_L, &id_l);
         }
         const uint16_t chip_id = static_cast<uint16_t>((id_h << 8) | id_l);
         if (ret != ESP_OK || chip_id != SC202CS_CHIP_ID) {
-            ESP_LOGW(TAG, "SC202CS black level: sensor ID 0x%04x (%s), not changed", chip_id,
-                     esp_err_to_name(ret));
+            ESP_LOGW(TAG, "SC202CS black level: sensor ID 0x%04x (%s), not changed", chip_id, esp_err_to_name(ret));
             break;
         }
 
-        uint8_t high = 0;
+        uint8_t high    = 0;
         uint16_t before = 0;
-        uint16_t after = 0;
-        ret = sc202cs_read_blc_target(dev, &high, &before);
+        uint16_t after  = 0;
+        ret             = sc202cs_read_blc_target(dev, &high, &before);
         if (ret == ESP_OK) {
             const uint8_t new_high = static_cast<uint8_t>((high & 0xe0) | ((SC202CS_LEGACY_P4_BLC_TARGET >> 8) & 0x1f));
-            ret = sc202cs_write_reg(dev, SC202CS_REG_BLC_TARGET_H, new_high);
+            ret                    = sc202cs_write_reg(dev, SC202CS_REG_BLC_TARGET_H, new_high);
         }
         if (ret == ESP_OK) {
             ret = sc202cs_write_reg(dev, SC202CS_REG_BLC_TARGET_L, SC202CS_LEGACY_P4_BLC_TARGET & 0xff);
@@ -673,13 +667,12 @@ static void legacy_p4_clear_sensor_black_level()
         if (ret != ESP_OK) {
             ESP_LOGW(TAG, "SC202CS black level: register access failed: %s", esp_err_to_name(ret));
         } else if (after != SC202CS_LEGACY_P4_BLC_TARGET) {
-            ESP_LOGW(TAG, "SC202CS black level: target 0x%03x, read back 0x%03x", SC202CS_LEGACY_P4_BLC_TARGET,
-                     after);
+            ESP_LOGW(TAG, "SC202CS black level: target 0x%03x, read back 0x%03x", SC202CS_LEGACY_P4_BLC_TARGET, after);
         } else {
             // mclog rather than ESP_LOGI: the project caps ESP-IDF logs at WARN, and this line is the
             // only sign on a working device that the pedestal was removed.
-            mclog::tagInfo(TAG, "SC202CS black level target 0x{:03x} -> 0x{:03x} (legacy P4 has no ISP BLC)",
-                           before, after);
+            mclog::tagInfo(TAG, "SC202CS black level target 0x{:03x} -> 0x{:03x} (legacy P4 has no ISP BLC)", before,
+                           after);
         }
     } while (0);
 
@@ -690,30 +683,29 @@ static void legacy_p4_clear_sensor_black_level()
 static void camera_task_finish(esp_err_t result)
 {
     SemaphoreHandle_t task_exited = nullptr;
-    CameraState final_state = CameraState::CLOSED;
+    CameraState final_state       = CameraState::CLOSED;
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
-        final_state = (result == ESP_OK) ? CameraState::CLOSED : CameraState::ERROR;
+        final_state           = (result == ESP_OK) ? CameraState::CLOSED : CameraState::ERROR;
         camera_ctx.last_error = result;
-        camera_ctx.camera = nullptr;
+        camera_ctx.camera     = nullptr;
         camera_ctx.ppa_handle = nullptr;
         for (uint32_t i = 0; i < CAMERA_DISPLAY_BUFFER_COUNT; ++i) {
             camera_ctx.display_buffers[i] = nullptr;
         }
-        camera_ctx.front_buffer = nullptr;
-        camera_ctx.back_buffer = nullptr;
-        camera_ctx.display = nullptr;
+        camera_ctx.front_buffer                = nullptr;
+        camera_ctx.back_buffer                 = nullptr;
+        camera_ctx.display                     = nullptr;
         camera_ctx.refresh_callback_registered = false;
-        camera_ctx.refresh_pending = false;
-        camera_ctx.canvas_uses_display_buffer = false;
-        camera_ctx.canvas = nullptr;
-        camera_ctx.task_handle = nullptr;
-        camera_ctx.state = final_state;
-        task_exited = camera_ctx.task_exited;
+        camera_ctx.refresh_pending             = false;
+        camera_ctx.canvas_uses_display_buffer  = false;
+        camera_ctx.canvas                      = nullptr;
+        camera_ctx.task_handle                 = nullptr;
+        camera_ctx.state                       = final_state;
+        task_exited                            = camera_ctx.task_exited;
     }
 
-    ESP_LOGI(TAG, "Camera task finished: state=%s error=%s", camera_state_name(final_state),
-             esp_err_to_name(result));
+    ESP_LOGI(TAG, "Camera task finished: state=%s error=%s", camera_state_name(final_state), esp_err_to_name(result));
     if (task_exited != nullptr) {
         xSemaphoreGive(task_exited);
     }
@@ -723,19 +715,19 @@ static void camera_task_finish(esp_err_t result)
 static void app_camera_display(void* arg)
 {
     (void)arg;
-    esp_err_t result = ESP_OK;
-    esp_err_t cleanup_result = ESP_OK;
-    cam_t* camera = nullptr;
-    ppa_client_handle_t ppa_handle = nullptr;
+    esp_err_t result                                      = ESP_OK;
+    esp_err_t cleanup_result                              = ESP_OK;
+    cam_t* camera                                         = nullptr;
+    ppa_client_handle_t ppa_handle                        = nullptr;
     uint8_t* display_buffers[CAMERA_DISPLAY_BUFFER_COUNT] = {};
-    uint8_t* front_buffer = nullptr;
-    uint8_t* back_buffer = nullptr;
-    lv_obj_t* canvas = nullptr;
-    uint32_t invalid_frame_count = 0;
-    uint32_t publish_drop_count = 0;
-    bool refresh_wait_pending = false;
-    const size_t expected_line_size = CAMERA_WIDTH * sizeof(uint16_t);
-    const size_t expected_frame_size = expected_line_size * CAMERA_HEIGHT;
+    uint8_t* front_buffer                                 = nullptr;
+    uint8_t* back_buffer                                  = nullptr;
+    lv_obj_t* canvas                                      = nullptr;
+    uint32_t invalid_frame_count                          = 0;
+    uint32_t publish_drop_count                           = 0;
+    bool refresh_wait_pending                             = false;
+    const size_t expected_line_size                       = CAMERA_WIDTH * sizeof(uint16_t);
+    const size_t expected_frame_size                      = expected_line_size * CAMERA_HEIGHT;
 
     {
         std::lock_guard<std::mutex> lock(camera_ctx.mutex);
@@ -780,22 +772,21 @@ static void app_camera_display(void* arg)
             break;
         }
         if (camera->bytes_per_line != 0 && camera->bytes_per_line != expected_line_size) {
-            ESP_LOGE(TAG, "Unsupported camera stride: bytesperline=%" PRIu32 " expected=%u",
-                     camera->bytes_per_line, static_cast<unsigned>(expected_line_size));
+            ESP_LOGE(TAG, "Unsupported camera stride: bytesperline=%" PRIu32 " expected=%u", camera->bytes_per_line,
+                     static_cast<unsigned>(expected_line_size));
             result = ESP_ERR_INVALID_SIZE;
             break;
         }
         if (camera->size_image != 0 && camera->size_image < expected_frame_size) {
-            ESP_LOGE(TAG, "Camera sizeimage is too small: sizeimage=%" PRIu32 " expected=%u",
-                     camera->size_image, static_cast<unsigned>(expected_frame_size));
+            ESP_LOGE(TAG, "Camera sizeimage is too small: sizeimage=%" PRIu32 " expected=%u", camera->size_image,
+                     static_cast<unsigned>(expected_frame_size));
             result = ESP_ERR_INVALID_SIZE;
             break;
         }
         for (uint32_t i = 0; i < camera->buffer_count; ++i) {
             if (camera->buffer_length[i] < expected_frame_size) {
                 ESP_LOGE(TAG, "Camera buffer %" PRIu32 " is too small: length=%u expected=%u", i,
-                         static_cast<unsigned>(camera->buffer_length[i]),
-                         static_cast<unsigned>(expected_frame_size));
+                         static_cast<unsigned>(camera->buffer_length[i]), static_cast<unsigned>(expected_frame_size));
                 result = ESP_ERR_INVALID_SIZE;
                 break;
             }
@@ -805,8 +796,8 @@ static void app_camera_display(void* arg)
         }
 
         for (uint32_t i = 0; i < CAMERA_DISPLAY_BUFFER_COUNT; ++i) {
-            display_buffers[i] = static_cast<uint8_t*>(
-                heap_caps_calloc(expected_frame_size, 1, MALLOC_CAP_DMA | MALLOC_CAP_SPIRAM));
+            display_buffers[i] =
+                static_cast<uint8_t*>(heap_caps_calloc(expected_frame_size, 1, MALLOC_CAP_DMA | MALLOC_CAP_SPIRAM));
             if (display_buffers[i] == nullptr) {
                 ESP_LOGE(TAG, "Failed to allocate camera display buffer %" PRIu32 " (%u bytes)", i,
                          static_cast<unsigned>(expected_frame_size));
@@ -824,13 +815,13 @@ static void app_camera_display(void* arg)
                 camera_ctx.display_buffers[i] = display_buffers[i];
             }
             camera_ctx.front_buffer = nullptr;
-            camera_ctx.back_buffer = back_buffer;
+            camera_ctx.back_buffer  = back_buffer;
         }
 
         ppa_client_config_t ppa_config = {
-            .oper_type = PPA_OPERATION_SRM,
+            .oper_type             = PPA_OPERATION_SRM,
             .max_pending_trans_num = 1,
-            .data_burst_length = PPA_DATA_BURST_LENGTH_128,
+            .data_burst_length     = PPA_DATA_BURST_LENGTH_128,
         };
         result = ppa_register_client(&ppa_config, &ppa_handle);
         if (result != ESP_OK) {
@@ -861,8 +852,8 @@ static void app_camera_display(void* arg)
 
         while (!camera_stop_requested()) {
             struct v4l2_buffer buf = {};
-            buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-            buf.memory = MEMORY_TYPE;
+            buf.type               = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            buf.memory             = MEMORY_TYPE;
 
             // Acquire the next camera frame while LVGL refreshes the published frame.
             if (ioctl(camera->fd, VIDIOC_DQBUF, &buf) != 0) {
@@ -894,17 +885,16 @@ static void app_camera_display(void* arg)
                 }
             }
 
-            const size_t mapped_length = camera->buffer_length[buf.index];
+            const size_t mapped_length   = camera->buffer_length[buf.index];
             const size_t dequeued_length = buf.length != 0 ? buf.length : mapped_length;
-            const bool driver_error = (buf.flags & V4L2_BUF_FLAG_ERROR) != 0;
-            const bool invalid_length = dequeued_length < expected_frame_size || dequeued_length > mapped_length ||
+            const bool driver_error      = (buf.flags & V4L2_BUF_FLAG_ERROR) != 0;
+            const bool invalid_length    = dequeued_length < expected_frame_size || dequeued_length > mapped_length ||
                                         buf.bytesused < expected_frame_size || buf.bytesused > dequeued_length;
             const bool frame_valid = !driver_error && !invalid_length;
 
             if (!frame_valid) {
                 ++invalid_frame_count;
-                if (invalid_frame_count == 1 ||
-                    (invalid_frame_count % CAMERA_INVALID_LOG_INTERVAL) == 0) {
+                if (invalid_frame_count == 1 || (invalid_frame_count % CAMERA_INVALID_LOG_INTERVAL) == 0) {
                     ESP_LOGW(TAG,
                              "Dropping invalid camera frame: count=%u index=%u flags=0x%08x bytesused=%u "
                              "expected=%u dequeued=%u mapped=%u",
@@ -915,55 +905,56 @@ static void app_camera_display(void* arg)
                 }
             } else if (result == ESP_OK && !camera_stop_requested()) {
                 ppa_srm_oper_config_t srm_config = {
-                    .in = {
-                        .buffer = camera->buffer[buf.index],
-                        .pic_w = CAMERA_WIDTH,
-                        .pic_h = CAMERA_HEIGHT,
-                        .block_w = CAMERA_WIDTH,
-                        .block_h = CAMERA_HEIGHT,
-                        .block_offset_x = 0,
-                        .block_offset_y = 0,
-                        .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
-                        .yuv_range = PPA_COLOR_RANGE_FULL,
-                        .yuv_std = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
-                    },
-                    .out = {
-                        .buffer = back_buffer,
-                        .buffer_size = expected_frame_size,
-                        .pic_w = CAMERA_WIDTH,
-                        .pic_h = CAMERA_HEIGHT,
-                        .block_offset_x = 0,
-                        .block_offset_y = 0,
-                        .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
-                        .yuv_range = PPA_COLOR_RANGE_FULL,
-                        .yuv_std = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
-                    },
-                    .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
-                    .scale_x = 1,
-                    .scale_y = 1,
-                    .mirror_x = true,
-                    .mirror_y = false,
-                    .rgb_swap = false,
-                    .byte_swap = false,
+                    .in =
+                        {
+                            .buffer         = camera->buffer[buf.index],
+                            .pic_w          = CAMERA_WIDTH,
+                            .pic_h          = CAMERA_HEIGHT,
+                            .block_w        = CAMERA_WIDTH,
+                            .block_h        = CAMERA_HEIGHT,
+                            .block_offset_x = 0,
+                            .block_offset_y = 0,
+                            .srm_cm         = PPA_SRM_COLOR_MODE_RGB565,
+                            .yuv_range      = PPA_COLOR_RANGE_FULL,
+                            .yuv_std        = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
+                        },
+                    .out =
+                        {
+                            .buffer         = back_buffer,
+                            .buffer_size    = expected_frame_size,
+                            .pic_w          = CAMERA_WIDTH,
+                            .pic_h          = CAMERA_HEIGHT,
+                            .block_offset_x = 0,
+                            .block_offset_y = 0,
+                            .srm_cm         = PPA_SRM_COLOR_MODE_RGB565,
+                            .yuv_range      = PPA_COLOR_RANGE_FULL,
+                            .yuv_std        = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
+                        },
+                    .rotation_angle    = PPA_SRM_ROTATION_ANGLE_0,
+                    .scale_x           = 1,
+                    .scale_y           = 1,
+                    .mirror_x          = true,
+                    .mirror_y          = false,
+                    .rgb_swap          = false,
+                    .byte_swap         = false,
                     .alpha_update_mode = PPA_ALPHA_NO_CHANGE,
-                    .alpha_fix_val = 0,
-                    .mode = PPA_TRANS_MODE_BLOCKING,
-                    .user_data = nullptr,
+                    .alpha_fix_val     = 0,
+                    .mode              = PPA_TRANS_MODE_BLOCKING,
+                    .user_data         = nullptr,
                 };
                 result = ppa_do_scale_rotate_mirror(ppa_handle, &srm_config);
                 if (result != ESP_OK) {
                     ESP_LOGE(TAG, "PPA processing failed: %s", esp_err_to_name(result));
                 } else if (!camera_stop_requested()) {
                     uint8_t* previous_front = front_buffer;
-                    uint8_t* next_back = previous_front != nullptr ? previous_front : display_buffers[1];
+                    uint8_t* next_back      = previous_front != nullptr ? previous_front : display_buffers[1];
                     if (camera_canvas_attach(canvas, back_buffer, next_back)) {
-                        front_buffer = back_buffer;
-                        back_buffer = next_back;
+                        front_buffer         = back_buffer;
+                        back_buffer          = next_back;
                         refresh_wait_pending = true;
                     } else if (!camera_stop_requested()) {
                         ++publish_drop_count;
-                        if (publish_drop_count == 1 ||
-                            (publish_drop_count % CAMERA_INVALID_LOG_INTERVAL) == 0) {
+                        if (publish_drop_count == 1 || (publish_drop_count % CAMERA_INVALID_LOG_INTERVAL) == 0) {
                             ESP_LOGW(TAG, "Dropping camera frame because Canvas publish failed: count=%u",
                                      static_cast<unsigned>(publish_drop_count));
                         }
@@ -1019,7 +1010,7 @@ static void app_camera_display(void* arg)
             camera_ctx.display_buffers[i] = nullptr;
         }
         camera_ctx.front_buffer = nullptr;
-        camera_ctx.back_buffer = nullptr;
+        camera_ctx.back_buffer  = nullptr;
     }
 
     cleanup_result = delete_cam(&camera);
@@ -1048,7 +1039,7 @@ void HalEsp32::startCameraCapture(lv_obj_t* imgCanvas)
         camera_ctx.task_exited = xSemaphoreCreateBinary();
         if (camera_ctx.task_exited == nullptr) {
             camera_ctx.last_error = ESP_ERR_NO_MEM;
-            camera_ctx.state = CameraState::ERROR;
+            camera_ctx.state      = CameraState::ERROR;
             ESP_LOGE(TAG, "Failed to create camera completion semaphore");
             return;
         }
@@ -1057,7 +1048,7 @@ void HalEsp32::startCameraCapture(lv_obj_t* imgCanvas)
         camera_ctx.refresh_done = xSemaphoreCreateBinary();
         if (camera_ctx.refresh_done == nullptr) {
             camera_ctx.last_error = ESP_ERR_NO_MEM;
-            camera_ctx.state = CameraState::ERROR;
+            camera_ctx.state      = CameraState::ERROR;
             ESP_LOGE(TAG, "Failed to create camera refresh semaphore");
             return;
         }
@@ -1067,28 +1058,28 @@ void HalEsp32::startCameraCapture(lv_obj_t* imgCanvas)
     while (xSemaphoreTake(camera_ctx.refresh_done, 0) == pdTRUE) {
     }
 
-    camera_ctx.canvas = imgCanvas;
-    camera_ctx.display = nullptr;
-    camera_ctx.last_error = ESP_OK;
-    camera_ctx.canvas_uses_display_buffer = false;
+    camera_ctx.canvas                      = imgCanvas;
+    camera_ctx.display                     = nullptr;
+    camera_ctx.last_error                  = ESP_OK;
+    camera_ctx.canvas_uses_display_buffer  = false;
     camera_ctx.refresh_callback_registered = false;
-    camera_ctx.refresh_pending = false;
-    camera_ctx.camera = nullptr;
-    camera_ctx.ppa_handle = nullptr;
+    camera_ctx.refresh_pending             = false;
+    camera_ctx.camera                      = nullptr;
+    camera_ctx.ppa_handle                  = nullptr;
     for (uint32_t i = 0; i < CAMERA_DISPLAY_BUFFER_COUNT; ++i) {
         camera_ctx.display_buffers[i] = nullptr;
     }
     camera_ctx.front_buffer = nullptr;
-    camera_ctx.back_buffer = nullptr;
-    camera_ctx.state = CameraState::STARTING;
+    camera_ctx.back_buffer  = nullptr;
+    camera_ctx.state        = CameraState::STARTING;
 
     TaskHandle_t task_handle = nullptr;
-    BaseType_t task_result = xTaskCreatePinnedToCore(app_camera_display, "cam", CAMERA_TASK_STACK_SIZE, nullptr,
-                                                     CAMERA_TASK_PRIORITY, &task_handle, 0);
+    BaseType_t task_result   = xTaskCreatePinnedToCore(app_camera_display, "cam", CAMERA_TASK_STACK_SIZE, nullptr,
+                                                       CAMERA_TASK_PRIORITY, &task_handle, 0);
     if (task_result != pdPASS) {
-        camera_ctx.canvas = nullptr;
+        camera_ctx.canvas     = nullptr;
         camera_ctx.last_error = ESP_ERR_NO_MEM;
-        camera_ctx.state = CameraState::ERROR;
+        camera_ctx.state      = CameraState::ERROR;
         ESP_LOGE(TAG, "Failed to create camera task");
         return;
     }
@@ -1107,7 +1098,7 @@ void HalEsp32::stopCameraCapture()
             return;
         }
         camera_ctx.state = CameraState::STOPPING;
-        canvas = camera_ctx.canvas;
+        canvas           = camera_ctx.canvas;
     }
 
     ESP_LOGI(TAG, "Camera stop requested");

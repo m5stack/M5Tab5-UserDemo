@@ -18,7 +18,7 @@
 // Timeout threshold for UART = number of symbols (~10 tics) with unchanged state on receive pin
 #define TAB5_RS485_READ_TOUT        (3)  // 3.5T * 8 = 28 ticks, TOUT=3 -> ~24..33 ticks
 #define TAB5_RS485_PACKET_READ_TICS (100 / portTICK_PERIOD_MS)
-#define TAB5_RS485_TASK_STACK_SIZE   (4 * 1024)
+#define TAB5_RS485_TASK_STACK_SIZE  (4 * 1024)
 static uart_port_t tab5_rs485_uart_num = UART_NUM_1;
 
 #define TAB5_SYS_RS485_TX_PIN 20
@@ -29,15 +29,14 @@ static esp_err_t tab5_rs485_echo_send(const uart_port_t port, const uint8_t* dat
 {
     const int written = uart_write_bytes(port, data, length);
     if (written < 0 || static_cast<size_t>(written) != length) {
-        ESP_LOGE(TAG, "RS485 send failed: requested=%u written=%d",
-                 static_cast<unsigned>(length), written);
+        ESP_LOGE(TAG, "RS485 send failed: requested=%u written=%d", static_cast<unsigned>(length), written);
         return ESP_FAIL;
     }
 
     const esp_err_t wait_result = uart_wait_tx_done(port, pdMS_TO_TICKS(1000));
     if (wait_result != ESP_OK) {
-        ESP_LOGE(TAG, "RS485 TX completion failed: requested=%u error=%s",
-                 static_cast<unsigned>(length), esp_err_to_name(wait_result));
+        ESP_LOGE(TAG, "RS485 TX completion failed: requested=%u error=%s", static_cast<unsigned>(length),
+                 esp_err_to_name(wait_result));
         return wait_result;
     }
 
@@ -115,8 +114,7 @@ void HalEsp32::rs485_init()
     // Set read timeout of UART TOUT feature
     ESP_ERROR_CHECK(uart_set_rx_timeout(tab5_rs485_uart_num, TAB5_RS485_READ_TOUT));
 
-    BaseType_t task_result =
-        xTaskCreate(_rs485_test_task, "rs485", TAB5_RS485_TASK_STACK_SIZE, nullptr, 5, nullptr);
+    BaseType_t task_result = xTaskCreate(_rs485_test_task, "rs485", TAB5_RS485_TASK_STACK_SIZE, nullptr, 5, nullptr);
     if (task_result != pdPASS) {
         ESP_LOGE(TAG, "Failed to create RS485 task");
     }

@@ -64,11 +64,9 @@ public:
         _rec_btn->setShadowWidth(0);
         _rec_btn->onClick().connect([&]() {
             const auto state = GetHAL()->getMusicPlayTestState();
-            if (state == hal::HalBase::MUSIC_PLAY_IDLE ||
-                state == hal::HalBase::MUSIC_PLAY_ERROR) {
+            if (state == hal::HalBase::MUSIC_PLAY_IDLE || state == hal::HalBase::MUSIC_PLAY_ERROR) {
                 GetHAL()->startPlayMusicTest();
-            } else if (state == hal::HalBase::MUSIC_PLAY_STARTING ||
-                       state == hal::HalBase::MUSIC_PLAY_PLAYING) {
+            } else if (state == hal::HalBase::MUSIC_PLAY_STARTING || state == hal::HalBase::MUSIC_PLAY_PLAYING) {
                 GetHAL()->stopPlayMusicTest();
             }
             update_rec_button();
@@ -113,10 +111,10 @@ public:
     }
 
 private:
-    uint32_t _time_count         = 0;
-    uint32_t _capture_time_count = 0;
+    uint32_t _time_count                         = 0;
+    uint32_t _capture_time_count                 = 0;
     hal::HalBase::MusicPlayState_t _button_state = hal::HalBase::MUSIC_PLAY_IDLE;
-    bool _button_state_valid = false;
+    bool _button_state_valid                     = false;
     std::vector<int16_t> _record_data;
     std::unique_ptr<Button> _rec_btn;
     std::unique_ptr<Spinner> _rec_btn_spinner;
