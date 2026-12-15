@@ -1,0 +1,32 @@
+# Tab5 (ESP32-P4 revision 1.x) needs a minimum supported revision of v1.0 or later.
+# esp_video builds lens shading correction, which also applies the white-balance
+# gains on these revisions, only when CONFIG_ESP32P4_REV_MIN_FULL >= 100.
+# ESP-IDF's own default (v3.1) is not selectable once "revisions <3.0" is enabled,
+# so without this default the choice falls back to its first entry, v0.0.
+# This only adds a default: an explicit selection in sdkconfig still wins.
+choice ESP32P4_REV_MIN
+    default ESP32P4_REV_MIN_100 if ESP32P4_SELECTS_REV_LESS_V3
+endchoice
+
+# ESP-Hosted transport buffers: PSRAM on Tab5, internal RAM on Tab5X.
+# On revisions below 3.0 the 256 KB L2 cache takes internal memory, and the ESP-Hosted pools
+# (about 90 KB) no longer fit there at boot (assert in sdio_mempool_create).
+# ESP-Hosted aligns its pool blocks to 64 bytes only, while SDIO DMA from PSRAM needs the
+# L2 cache line alignment, so PSRAM pools also need a 64-byte L2 cache line. A 128-byte line
+# with PSRAM pools makes SDIO block writes fail and ESP-Hosted restarts the host.
+# These are defaults for a new sdkconfig; main/CMakeLists.txt rejects invalid combinations
+# that an existing sdkconfig keeps after switching the chip revision range.
+config ESP_HOSTED_MEMPOOL_PREFER_SPIRAM
+    bool
+    default y if ESP32P4_SELECTS_REV_LESS_V3
+
+choice CACHE_L2_CACHE_LINE_SIZE
+    default CACHE_L2_CACHE_LINE_64B if ESP32P4_SELECTS_REV_LESS_V3
+    default CACHE_L2_CACHE_LINE_128B
+endchoice
+
+# LVGL's PPA draw unit requires the draw buffer alignment to equal the L2 cache line size.
+config LV_DRAW_BUF_ALIGN
+    int
+    default 64 if CACHE_L2_CACHE_LINE_64B
+    default 128 if CACHE_L2_CACHE_LINE_128B

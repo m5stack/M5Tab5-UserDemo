@@ -6,6 +6,14 @@ set(CMAKE_CXX_STANDARD 17)
 
 add_definitions(-DPLATFORM_BUILD_DESKTOP)
 
+# Board variant for the app layer (see app/hal/board_variant.h): ON previews Tab5X, OFF previews Tab5.
+option(TAB5_BOARD_TAB5X "Build the Tab5X launcher layout" ON)
+if(TAB5_BOARD_TAB5X)
+    add_definitions(-DTAB5_BOARD_TAB5X=1)
+else()
+    add_definitions(-DTAB5_BOARD_TAB5X=0)
+endif()
+
 # Mooncake 
 set(MOONCAKE_BUILD_EXAMPLE OFF)
 add_subdirectory(dependencies/mooncake)

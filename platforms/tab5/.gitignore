@@ -7,4 +7,10 @@ managed_components
 # /components
 # /output
 
+sdkconfig
 sdkconfig.old
+# Holds absolute paths of the local components; versions are pinned in main/idf_component.yml
+dependencies.lock
+docs/
+build*/
+build-*/

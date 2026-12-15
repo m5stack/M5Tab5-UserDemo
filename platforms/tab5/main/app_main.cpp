@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+
 #include "hal/hal_esp32.h"
 #include <app.h>
 #include <hal/hal.h>
@@ -16,7 +17,7 @@ extern "C" void app_main(void)
     app::InitCallback_t callback;
 
     callback.onHalInjection = []() {
-        // 注入桌面平台的硬件抽象
+        // 注入 ESP32 平台的硬件抽象
         hal::Inject(std::make_unique<HalEsp32>());
     };
 

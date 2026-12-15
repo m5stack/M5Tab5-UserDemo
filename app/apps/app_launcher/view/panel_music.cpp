@@ -3,13 +3,13 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "lvgl_cpp/obj.h"
+#include "lvgl_cpp/obj.hpp"
 #include "view.h"
 #include <lvgl.h>
 #include <hal/hal.h>
 #include <mooncake_log.h>
-#include <smooth_ui_toolkit.h>
-#include <smooth_lvgl.h>
+#include <smooth_ui_toolkit.hpp>
+#include <smooth_lvgl.hpp>
 #include <apps/utils/audio/audio.h>
 #include <apps/utils/ui/window.h>
 #include <apps/utils/ui/toast.h>
@@ -34,6 +34,9 @@ public:
     void onOpen() override
     {
         _window->setScrollbarMode(LV_SCROLLBAR_MODE_OFF);
+
+        // Configure capture gain once when the Music Test window opens.
+        GetHAL()->setMicrophoneGain(20.0f);
 
         _panel_aec = std::make_unique<Container>(_window->get());
         _panel_aec->align(LV_ALIGN_CENTER, -60, 0);
@@ -60,9 +63,10 @@ public:
         _rec_btn->setBorderColor(lv_color_hex(0x383838));
         _rec_btn->setShadowWidth(0);
         _rec_btn->onClick().connect([&]() {
-            if (GetHAL()->getMusicPlayTestState() == hal::HalBase::MUSIC_PLAY_IDLE) {
+            const auto state = GetHAL()->getMusicPlayTestState();
+            if (state == hal::HalBase::MUSIC_PLAY_IDLE || state == hal::HalBase::MUSIC_PLAY_ERROR) {
                 GetHAL()->startPlayMusicTest();
-            } else {
+            } else if (state == hal::HalBase::MUSIC_PLAY_STARTING || state == hal::HalBase::MUSIC_PLAY_PLAYING) {
                 GetHAL()->stopPlayMusicTest();
             }
             update_rec_button();
@@ -76,22 +80,25 @@ public:
 
     void onUpdate() override
     {
-        // Record and plot
-        if (_chart_aec) {
-            GetHAL()->audioRecord(_record_data, 4, 20);  // 48000 * 4 / 1000 = 192
-            // [MIC-L, AEC, MIC-R, MIC-HP]
-            for (int i = 0; i < _record_data.size(); i += 4) {
-                _chart_aec->setNextValue(0, _record_data[i + 1]);
-            }
-        }
-
         if (_state != Opened) {
             return;
         }
 
-        if (GetHAL()->millis() - _time_count > 200) {
+        const uint32_t now = GetHAL()->millis();
+
+        // Keep the capture chart active during playback, but limit updates to one batch every 20 ms.
+        if (_chart_aec && now - _capture_time_count >= 20) {
+            GetHAL()->audioRecord(_record_data, 4, 20);  // 48000 * 4 / 1000 = 192
+            // [MIC-L, AEC, MIC-R, MIC-HP]
+            for (size_t i = 0; i + 1 < _record_data.size(); i += 4) {
+                _chart_aec->setNextValue(0, _record_data[i + 1]);
+            }
+            _capture_time_count = now;
+        }
+
+        if (now - _time_count > 200) {
             update_rec_button();
-            _time_count = GetHAL()->millis();
+            _time_count = now;
         }
     }
 
@@ -104,7 +111,10 @@ public:
     }
 
 private:
-    uint32_t _time_count = 0;
+    uint32_t _time_count                         = 0;
+    uint32_t _capture_time_count                 = 0;
+    hal::HalBase::MusicPlayState_t _button_state = hal::HalBase::MUSIC_PLAY_IDLE;
+    bool _button_state_valid                     = false;
     std::vector<int16_t> _record_data;
     std::unique_ptr<Button> _rec_btn;
     std::unique_ptr<Spinner> _rec_btn_spinner;
@@ -114,10 +124,31 @@ private:
 
     void update_rec_button()
     {
-        if (GetHAL()->getMusicPlayTestState() == hal::HalBase::MUSIC_PLAY_PLAYING) {
+        const auto state = GetHAL()->getMusicPlayTestState();
+        if (_button_state_valid && state == _button_state) {
+            return;
+        }
+        _button_state       = state;
+        _button_state_valid = true;
+
+        if (state == hal::HalBase::MUSIC_PLAY_STARTING) {
+            _rec_btn->setBgColor(lv_color_hex(0x31D584));
+            _rec_btn->label().setText("STARTING");
+            update_spinner(0x31D584);
+        } else if (state == hal::HalBase::MUSIC_PLAY_PLAYING) {
+            _rec_btn->setBgColor(lv_color_hex(0x31D584));
             _rec_btn->label().setText("STOP");
             update_spinner(0x31D584);
+        } else if (state == hal::HalBase::MUSIC_PLAY_STOPPING) {
+            _rec_btn->setBgColor(lv_color_hex(0xD5A331));
+            _rec_btn->label().setText("STOPPING");
+            update_spinner(0xD5A331);
+        } else if (state == hal::HalBase::MUSIC_PLAY_ERROR) {
+            _rec_btn->setBgColor(lv_color_hex(0xD04848));
+            _rec_btn->label().setText("RETRY");
+            _rec_btn_spinner.reset();
         } else {
+            _rec_btn->setBgColor(lv_color_hex(0x31D584));
             _rec_btn->label().setText(" PLAY\nMUSIC");
             _rec_btn_spinner.reset();
         }
@@ -147,7 +178,7 @@ private:
         chart->setRange(LV_CHART_AXIS_PRIMARY_Y, -32768, 32767);
         chart->setUpdateMode(LV_CHART_UPDATE_MODE_SHIFT);
         chart->setBgOpa(LV_OPA_TRANSP, LV_PART_ITEMS);
-        chart->setBorderWidth(0, LV_PART_MAIN | LV_STATE_DEFAULT);
+        chart->setBorderWidth(0, LV_PART_MAIN);
         chart->setDivLineCount(0, 0);
         chart->addSeries(lv_color_hex(0x40FFA1), LV_CHART_AXIS_PRIMARY_Y);
     }

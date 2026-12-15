@@ -24,7 +24,7 @@
 
 #define TAG "wifi"
 
-#define WIFI_SSID    "M5Tab5-UserDemo-WiFi"
+#define WIFI_SSID    TAB5_BOARD_WIFI_AP_SSID
 #define WIFI_PASS    ""
 #define MAX_STA_CONN 4
 
@@ -123,7 +123,7 @@ esp_err_t hello_get_handler(httpd_req_t* req)
         </head>
         <body>
             <h1>Hello World</h1>
-            <p>From M5Tab5</p>
+            <p>From )rawliteral" TAB5_BOARD_NAME R"rawliteral(</p>
         </body>
         </html>
     )rawliteral";

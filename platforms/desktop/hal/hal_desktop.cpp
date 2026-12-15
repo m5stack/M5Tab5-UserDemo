@@ -128,6 +128,21 @@ bool HalDesktop::getExt5vEnable()
     return _ext_5v_enable;
 }
 
+void HalDesktop::setExtPort1PowerEnable(bool enable)
+{
+#if TAB5_BOARD_TAB5X
+    _ext_port1_power_enable = enable;
+    mclog::tagInfo(_tag, "set ext port1 power enable: {}", _ext_port1_power_enable);
+#else
+    (void)enable;
+#endif
+}
+
+bool HalDesktop::getExtPort1PowerEnable()
+{
+    return _ext_port1_power_enable;
+}
+
 void HalDesktop::setExtAntennaEnable(bool enable)
 {
     _ext_antenna_enable = enable;

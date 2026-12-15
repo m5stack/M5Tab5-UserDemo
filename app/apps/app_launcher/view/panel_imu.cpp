@@ -9,8 +9,8 @@
 #include <lvgl.h>
 #include <hal/hal.h>
 #include <mooncake_log.h>
-#include <smooth_ui_toolkit.h>
-#include <smooth_lvgl.h>
+#include <smooth_ui_toolkit.hpp>
+#include <smooth_lvgl.hpp>
 #include <apps/utils/audio/audio.h>
 
 using namespace launcher_view;
@@ -19,14 +19,20 @@ using namespace smooth_ui_toolkit::lvgl_cpp;
 
 static const std::string _tag = "panel-imu";
 
+// The Tab5X IMU bubble sits 1 px lower than on Tab5.
+#if TAB5_BOARD_TAB5X
+static constexpr int16_t _imu_bubble_dy = 1;
+#else
+static constexpr int16_t _imu_bubble_dy = 0;
+#endif
 static constexpr int16_t _label_accel_x_pos_x = 1019;
-static constexpr int16_t _label_accel_x_pos_y = 153;
+static constexpr int16_t _label_accel_x_pos_y = 153 + _imu_bubble_dy;
 static constexpr int16_t _label_accel_y_pos_x = 951;
-static constexpr int16_t _label_accel_y_pos_y = 218;
+static constexpr int16_t _label_accel_y_pos_y = 218 + _imu_bubble_dy;
 static constexpr int16_t _label_accel_z_pos_x = 1019;
-static constexpr int16_t _label_accel_z_pos_y = 245;
+static constexpr int16_t _label_accel_z_pos_y = 245 + _imu_bubble_dy;
 static constexpr int16_t _accel_dot_pos_x     = 371;
-static constexpr int16_t _accel_dot_pos_y     = 198;
+static constexpr int16_t _accel_dot_pos_y     = 198 + _imu_bubble_dy;
 static constexpr uint32_t _label_color        = 0x606060;
 static constexpr uint32_t _accel_dot_color    = 0xFF589D;
 

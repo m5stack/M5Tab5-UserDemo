@@ -39,6 +39,7 @@ public:
     void clearImuIrq() override;
 
     void clearRtcIrq() override;
+    void getRtcTime(tm* time) override;
     void setRtcTime(tm time) override;
 
     void setChargeQcEnable(bool enable) override;
@@ -49,6 +50,8 @@ public:
     bool getUsb5vEnable() override;
     void setExt5vEnable(bool enable) override;
     bool getExt5vEnable() override;
+    void setExtPort1PowerEnable(bool enable) override;
+    bool getExtPort1PowerEnable() override;
     void powerOff() override;
     void sleepAndTouchWakeup() override;
     void sleepAndShakeWakeup() override;
@@ -60,6 +63,7 @@ public:
 
     void setSpeakerVolume(uint8_t volume) override;
     uint8_t getSpeakerVolume() override;
+    void setMicrophoneGain(float gain) override;
     void audioRecord(std::vector<int16_t>& data, uint16_t durationMs, float gain = 80.0f) override;
     void audioPlay(std::vector<int16_t>& data, bool async = true) override;
     void startDualMicRecordTest() override;
@@ -101,6 +105,7 @@ private:
     bool _charge_qc_enable          = false;
     bool _charge_enable             = true;
     bool _ext_5v_enable             = true;
+    bool _ext_port1_power_enable    = false;
     bool _usba_5v_enable            = true;
     bool _ext_antenna_enable        = false;
     bool _sd_card_mounted           = false;

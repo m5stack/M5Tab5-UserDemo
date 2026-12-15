@@ -9,6 +9,7 @@ extern "C" {
 }
 #include <mooncake_log.h>
 #include <esp_timer.h>
+#include <esp_chip_info.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <bsp/m5stack_tab5.h>
@@ -47,6 +48,17 @@ static void lvgl_read_cb(lv_indev_t* indev, lv_indev_data_t* data)
 void HalEsp32::init()
 {
     mclog::tagInfo(_tag, "init");
+
+    // The bootloader refuses images built for the other chip family, so a mismatch here means
+    // the build-time variant logic is wrong, not the board.
+    esp_chip_info_t chip_info;
+    esp_chip_info(&chip_info);
+    const bool chip_is_v3 = chip_info.revision >= 300;
+    mclog::tagInfo(_tag, "chip revision v{}.{}, board variant: {}", chip_info.revision / 100, chip_info.revision % 100,
+                   TAB5_BOARD_TAB5X ? "Tab5X" : "Tab5");
+    if (chip_is_v3 != (TAB5_BOARD_TAB5X == 1)) {
+        mclog::tagWarn(_tag, "board variant does not match the chip revision");
+    }
 
     mclog::tagInfo(_tag, "camera init");
     bsp_cam_osc_init();
@@ -101,6 +113,11 @@ void HalEsp32::init()
                                  .sw_rotate   = true,
                              }};
     lvDisp = bsp_display_start_with_config(&cfg);
+    // The LVGL task is already running here and the start call does not take the port lock.
+    // Hold it for every LVGL call below (rotation, HID cursor objects); unlocked calls race
+    // with the LVGL task and can corrupt LVGL's global event list.
+    // Released by bsp_display_unlock() at the end of init().
+    bsp_display_lock(0);
     lv_display_set_rotation(lvDisp, LV_DISPLAY_ROTATION_90);
     bsp_display_backlight_on();
 
@@ -192,10 +209,7 @@ uint32_t HalEsp32::millis()
 int HalEsp32::getCpuTemp()
 {
     if (_temp_sensor == nullptr) {
-        temperature_sensor_config_t temp_sensor_config = {
-            .range_min = 20,
-            .range_max = 100,
-        };
+        temperature_sensor_config_t temp_sensor_config = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
         temperature_sensor_install(&temp_sensor_config, &_temp_sensor);
         temperature_sensor_enable(_temp_sensor);
     }
@@ -244,6 +258,11 @@ void HalEsp32::clearRtcIrq()
     mclog::tagInfo(_tag, "clear rtc irq");
     rx8130.clearIrqFlags();
     rx8130.disableIrq();
+}
+
+void HalEsp32::getRtcTime(tm* time)
+{
+    rx8130.getTime(time);
 }
 
 void HalEsp32::setRtcTime(tm time)

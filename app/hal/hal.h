@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #pragma once
+#include "board_variant.h"
 #include <cstdint>
 #include <memory>
 #include <queue>
@@ -127,6 +128,20 @@ public:
     {
         return false;
     }
+
+    /**
+     * @brief Ext.Port1 (2x5P header) power switch, Tab5X only.
+     *
+     * Drives the enable of the MT9700 load switches that feed the Ext.Port1 header. The switch is
+     * off after boot. Tab5 has no such switch: the setter is a no-op and the getter returns false.
+     */
+    virtual void setExtPort1PowerEnable(bool enable)
+    {
+    }
+    virtual bool getExtPort1PowerEnable()
+    {
+        return false;
+    }
     virtual void powerOff()
     {
     }
@@ -198,6 +213,9 @@ public:
     {
         return 0;
     }
+    virtual void setMicrophoneGain(float gain)
+    {
+    }
     // [MIC-L, AEC, MIC-R, MIC-HP]
     virtual void audioRecord(std::vector<int16_t>& data, uint16_t durationMs, float gain = 80.0f)
     {
@@ -230,7 +248,10 @@ public:
     // Play music test
     enum MusicPlayState_t {
         MUSIC_PLAY_IDLE,
+        MUSIC_PLAY_STARTING,
         MUSIC_PLAY_PLAYING,
+        MUSIC_PLAY_STOPPING,
+        MUSIC_PLAY_ERROR,
     };
     virtual void startPlayMusicTest()
     {

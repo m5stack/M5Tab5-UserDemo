@@ -18,39 +18,43 @@
 // Timeout threshold for UART = number of symbols (~10 tics) with unchanged state on receive pin
 #define TAB5_RS485_READ_TOUT        (3)  // 3.5T * 8 = 28 ticks, TOUT=3 -> ~24..33 ticks
 #define TAB5_RS485_PACKET_READ_TICS (100 / portTICK_PERIOD_MS)
+#define TAB5_RS485_TASK_STACK_SIZE  (4 * 1024)
 static uart_port_t tab5_rs485_uart_num = UART_NUM_1;
 
 #define TAB5_SYS_RS485_TX_PIN 20
 #define TAB5_SYS_RS485_RX_PIN 21
 #define TAB5_SYS_RS485_DE_PIN 34
 
-static void tab5_rs485_echo_send(const int port, uint8_t* str, uint8_t length)
+static esp_err_t tab5_rs485_echo_send(const uart_port_t port, const uint8_t* data, size_t length)
 {
-    if (uart_write_bytes((uart_port_t)port, str, length) != length) {
-        ESP_LOGE(TAG, "Send data critical failure.");
-        // add your code to handle sending failure here
-        abort();
+    const int written = uart_write_bytes(port, data, length);
+    if (written < 0 || static_cast<size_t>(written) != length) {
+        ESP_LOGE(TAG, "RS485 send failed: requested=%u written=%d", static_cast<unsigned>(length), written);
+        return ESP_FAIL;
     }
+
+    const esp_err_t wait_result = uart_wait_tx_done(port, pdMS_TO_TICKS(1000));
+    if (wait_result != ESP_OK) {
+        ESP_LOGE(TAG, "RS485 TX completion failed: requested=%u error=%s", static_cast<unsigned>(length),
+                 esp_err_to_name(wait_result));
+        return wait_result;
+    }
+
+    return ESP_OK;
 }
 
 static void _rs485_test_task(void* param)
 {
-    // Allocate buffers for UART
-    uint8_t* data  = (uint8_t*)malloc(TAB5_RS485_BUF_SIZE);
-    uint8_t* wdata = (uint8_t*)malloc(TAB5_RS485_BUF_SIZE);
+    (void)param;
+    uint8_t data[TAB5_RS485_BUF_SIZE];
+    std::vector<uint8_t> tx_data;
 
-    int count               = 0;
-    uint64_t last_send_time = 0;
     while (1) {
-        // Read data from UART
-        memset(data, 0, TAB5_RS485_BUF_SIZE);
-        int len = uart_read_bytes(tab5_rs485_uart_num, data, TAB5_RS485_BUF_SIZE, TAB5_RS485_PACKET_READ_TICS);
-
-        // Write data back to UART
-        if (len > 0) {
-            // printf("Received [%u] : %s\n", len, data);
-            // tab5_rs485_echo_send(tab5_rs485_uart_num, data, len);
-
+        // uart_read_bytes() returns the valid byte count, so clearing the whole buffer is unnecessary.
+        int len = uart_read_bytes(tab5_rs485_uart_num, data, sizeof(data), TAB5_RS485_PACKET_READ_TICS);
+        if (len < 0) {
+            ESP_LOGE(TAG, "UART read failed: %d", len);
+        } else if (len > 0) {
             std::lock_guard<std::mutex> lock(GetHAL()->uartMonitorData.mutex);
             for (int i = 0; i < len; i++) {
                 GetHAL()->uartMonitorData.rxQueue.push(data[i]);
@@ -60,16 +64,21 @@ static void _rs485_test_task(void* param)
             }
         }
 
+        tx_data.clear();
         {
             std::lock_guard<std::mutex> lock(GetHAL()->uartMonitorData.mutex);
+            tx_data.reserve(GetHAL()->uartMonitorData.txQueue.size());
             while (!GetHAL()->uartMonitorData.txQueue.empty()) {
-                uint8_t txData = GetHAL()->uartMonitorData.txQueue.front();
+                tx_data.push_back(GetHAL()->uartMonitorData.txQueue.front());
                 GetHAL()->uartMonitorData.txQueue.pop();
-                uart_write_bytes(tab5_rs485_uart_num, &txData, 1);
             }
         }
+        if (!tx_data.empty()) {
+            // Keep the UI queue behavior unchanged; the helper records any physical TX failure.
+            (void)tab5_rs485_echo_send(tab5_rs485_uart_num, tx_data.data(), tx_data.size());
+        }
 
-        vTaskDelay(10 / portTICK_PERIOD_MS);
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
@@ -95,7 +104,7 @@ void HalEsp32::rs485_init()
 
     ESP_LOGI(TAG, "UART set pins, mode and install driver.");
 
-    // Set UART pins as per KConfig settings
+    // RTS drives the transceiver DE pin; the half-duplex UART driver toggles it around each transmission.
     ESP_ERROR_CHECK(uart_set_pin(tab5_rs485_uart_num, TAB5_SYS_RS485_TX_PIN, TAB5_SYS_RS485_RX_PIN,
                                  TAB5_SYS_RS485_DE_PIN, UART_PIN_NO_CHANGE));
 
@@ -105,5 +114,8 @@ void HalEsp32::rs485_init()
     // Set read timeout of UART TOUT feature
     ESP_ERROR_CHECK(uart_set_rx_timeout(tab5_rs485_uart_num, TAB5_RS485_READ_TOUT));
 
-    xTaskCreate(_rs485_test_task, "rs485", 2000, NULL, 5, NULL);
+    BaseType_t task_result = xTaskCreate(_rs485_test_task, "rs485", TAB5_RS485_TASK_STACK_SIZE, nullptr, 5, nullptr);
+    if (task_result != pdPASS) {
+        ESP_LOGE(TAG, "Failed to create RS485 task");
+    }
 }

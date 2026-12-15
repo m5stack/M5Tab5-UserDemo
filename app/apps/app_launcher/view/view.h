@@ -8,8 +8,8 @@
 #include <memory>
 #include <lvgl.h>
 #include <apps/utils/ui/window.h>
-#include <smooth_ui_toolkit.h>
-#include <smooth_lvgl.h>
+#include <smooth_ui_toolkit.hpp>
+#include <smooth_lvgl.hpp>
 #include <vector>
 
 namespace launcher_view {
@@ -138,6 +138,9 @@ private:
     std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Container> _btn_ext_5v_en_sw;
     std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Container> _btn_usba_5v_en_sw;
     std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Container> _btn_ext_antenna_en_sw;
+    // Tab5X only (see TAB5_BOARD_TAB5X); stay null on Tab5.
+    std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Image> _img_ext_port1_en_sw;
+    std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Container> _btn_ext_port1_en_sw;
 
     std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Image> _img_usb_c_detect;
     std::unique_ptr<smooth_ui_toolkit::lvgl_cpp::Image> _img_usb_a_detect;

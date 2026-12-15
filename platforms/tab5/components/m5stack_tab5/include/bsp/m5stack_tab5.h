@@ -266,7 +266,7 @@ esp_err_t bsp_spiffs_unmount(void);
  *    - ESP_ERR_NO_MEM          If not enough memory or too many VFSes already registered
  *    - Others                  Fail
  */
-esp_err_t bsp_sdcard_init(char *mount_point, size_t max_files);
+esp_err_t bsp_sdcard_init(const char *mount_point, size_t max_files);
 
 /**
  * @brief Deinit SD card
@@ -276,7 +276,7 @@ esp_err_t bsp_sdcard_init(char *mount_point, size_t max_files);
  *    - ESP_OK: Success
  *    - Others: Fail
  */
-esp_err_t bsp_sdcard_deinit(char *mount_point);
+esp_err_t bsp_sdcard_deinit(const char *mount_point);
 
 /**************************************************************************************************
  *
@@ -387,6 +387,17 @@ void bsp_set_charge_en(bool en);
 void bsp_set_usb_5v_en(bool en);
 
 void bsp_set_ext_5v_en(bool en);
+
+/**
+ * @brief Switch the Ext.Port1 (2x5P header) power on Tab5X.
+ *
+ * Drives PI4IOE5V6416 @0x43 P3, the enable of the MT9700 load switches feeding Ext.Port1
+ * (high = on, off after bsp_io_expander_pi4ioe_init()). Tab5X only: on Tab5 this pin has no
+ * such function, so callers must not use it there.
+ *
+ * @param[in] en true to power the header
+ */
+void bsp_set_ext_port1_power_en(bool en);
 
 void bsp_generate_poweroff_signal();
 
