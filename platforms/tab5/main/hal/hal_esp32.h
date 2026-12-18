@@ -6,7 +6,7 @@
 #pragma once
 #include <hal/hal.h>
 #include <ina226.hpp>
-#include <lvgl.h>
+#include <bsp/display.h>
 #include "utils/rx8130/rx8130.h"
 
 class HalEsp32 : public hal::HalBase {
@@ -17,22 +17,24 @@ public:
     }
 
     void init() override;
+    const bsp_lcd_handles_t& lcd() const
+    {
+        return _lcd;
+    }
 
     void delay(uint32_t ms) override;
     uint32_t millis() override;
     int getCpuTemp() override;
+    ChipInfo getChipInfo() override;
+    SystemStatus getSystemStatus() override;
 
     INA226 ina226;
     RX8130_Class rx8130;
-    lv_disp_t* lvDisp      = nullptr;
-    lv_indev_t* lvKeyboard = nullptr;
 
+    void setBacklightEnabled(bool enabled);
     void setDisplayBrightness(uint8_t brightness) override;
     uint8_t getDisplayBrightness() override;
     std::string getDisplayPanelIc() override;
-
-    void lvglLock() override;
-    void lvglUnlock() override;
 
     void updatePowerMonitorData() override;
     void updateImuData() override;
@@ -57,7 +59,9 @@ public:
     void sleepAndShakeWakeup() override;
     void sleepAndRtcWakeup() override;
 
-    void startCameraCapture(lv_obj_t* imgCanvas) override;
+    void startCameraCapture() override;
+    hal::CameraFrame takeCameraFrame() override;
+    bool cameraFailed() override;
     void stopCameraCapture() override;
     bool isCameraCapturing() override;
 
@@ -73,14 +77,19 @@ public:
     void startPlayMusicTest() override;
     MusicPlayState_t getMusicPlayTestState() override;
     void stopPlayMusicTest() override;
+    bool startMagicMusic() override;
+    int magicMusicMs() override;
+    void pauseMagicMusic(bool paused) override;
+    void stopMagicMusic() override;
     void playStartupSfx() override;
     void playShutdownSfx() override;
 
     void setExtAntennaEnable(bool enable) override;
     bool getExtAntennaEnable() override;
-    void startWifiAp() override;
+    bool startWifiAp() override;
 
-    bool isSdCardMounted() override;
+    bool mountSdCard() override;
+    void unmountSdCard() override;
     std::vector<FileEntry_t> scanSdCard(const std::string& dirPath) override;
 
     bool usbCDetect() override;
@@ -94,13 +103,16 @@ public:
     void gpioReset(uint8_t pin) override;
 
 private:
+    void initSpeakerVolume();
     void set_gpio_output_capability();
     void hid_init();
     void rs485_init();
-    bool wifi_init();
     void imu_init();
     void update_system_time();
 
+    ChipInfo _chip_info{};
+    bsp_lcd_handles_t _lcd{};
+    bool _nvs_ready                 = false;
     uint8_t _current_lcd_brightness = 100;
     bool _charge_qc_enable          = false;
     bool _charge_enable             = true;

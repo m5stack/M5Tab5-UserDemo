@@ -1,53 +1,97 @@
-/*
- * SPDX-FileCopyrightText: 2025 M5Stack Technology CO LTD
- *
- * SPDX-License-Identifier: MIT
- */
 #include "app.h"
-#include "hal/hal.h"
-#include "apps/app_installer.h"
-#include <mooncake.h>
-#include <mooncake_log.h>
-#include <string>
-#include <thread>
+#include <views/home/presenter.h>
+#include <assets/images.h>
+#include <audio/tones.h>
+#include <diagnostics.h>
 
-using namespace mooncake;
+namespace tab5 {
 
-static const std::string _tag = "app";
-
-void app::Init(InitCallback_t callback)
+App::App(hal::HalBase& devices, hal::InputSource& input, Renderer& renderer, BootView::Transition transition)
+    : _devices(devices), _input(input), _renderer(renderer), _boot(transition)
 {
-    mclog::tagInfo(_tag, "init");
+    audio::prepare_click_tones();
+    _renderer.invalidate();
+}
 
-    mclog::tagInfo(_tag, "hal injection");
-    if (callback.onHalInjection) {
-        callback.onHalInjection();
+App::~App() = default;
+
+bool App::poll_input()
+{
+    _input.setMultiTouch(_home && _home->playingMagic());
+    hal::Input event{};
+    while (_input.poll(event)) {
+        if (event.kind == hal::Input::Quit) {
+            return false;
+        }
+        if (event.kind == hal::Input::Expose) {
+            _renderer.invalidate();
+            _needs_redraw = true;
+        } else if (event.kind == hal::Input::Cursor || event.kind == hal::Input::HideCursor) {
+            _cursor_visible = event.kind == hal::Input::Cursor;
+            _cursor         = {event.x, event.y};
+            _needs_redraw   = true;
+        } else if (_home) {
+            _needs_redraw |= _home->input(event);
+        }
     }
 
-    GetMooncake();
-
-    on_startup_anim();
-    on_install_apps();
+    return true;
 }
 
-void app::Update()
+void App::update_boot(uint32_t now)
 {
-    GetMooncake().update();
+    const auto step = _boot.update(now);
+    _needs_redraw |= step.redraw;
 
-#if defined(__APPLE__) && defined(__MACH__)
-    // 'nextEventMatchingMask should only be called from the Main Thread!'
-    auto time_till_next = lv_timer_handler();
-    std::this_thread::sleep_for(std::chrono::milliseconds(time_till_next));
-#endif
+    if (step.prepare) {
+        _preview = std::make_unique<HomePresenter>(_devices);
+        _preview->update(now, _devices.wallTime());
+    }
+
+    if (step.playSound && _devices.getSpeakerVolume()) {
+        _devices.playStartupSfx();
+    }
+    if (step.finished) {
+        if (_preview) {
+            _home = std::move(_preview);
+        } else {
+            _home = std::make_unique<HomePresenter>(_devices, _boot.reducedMotion());
+            _home->update(now, _devices.wallTime());
+        }
+        _renderer.invalidate();
+        _needs_redraw = true;
+    }
 }
 
-bool app::IsDone()
+bool App::update()
 {
-    return false;
+    if (!poll_input()) {
+        return false;
+    }
+
+    const auto now = _devices.millis();
+    if (!_home) {
+        update_boot(now);
+    } else {
+        _needs_redraw |= _home->update(now, _devices.wallTime());
+    }
+
+    if (_needs_redraw) {
+        _needs_redraw = !_renderer.frame(
+            [&](mcui::render::Canvas& canvas) {
+                const bool drawn = _home ? _home->draw(canvas) : _boot.draw(canvas, _preview.get());
+                if (!drawn) {
+                    return false;
+                }
+
+                return !_cursor_visible || canvas.BlitSurface(0xffff0001u, assets::mouse_cursor, _cursor);
+            },
+            _home && _home->playingMagic());
+        if (_needs_redraw) {
+            APP_LOGE("app", "Frame submission failed, scheduling a full redraw");
+        }
+    }
+    return true;
 }
 
-void app::Destroy()
-{
-    DestroyMooncake();
-    hal::Destroy();
-}
+}  // namespace tab5

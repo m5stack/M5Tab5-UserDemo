@@ -37,10 +37,6 @@
 
 static const char* TAG = "M5STACK_TAB5";
 
-#if (BSP_CONFIG_NO_GRAPHIC_LIB == 0)
-static lv_indev_t* disp_indev = NULL;
-#endif  // (BSP_CONFIG_NO_GRAPHIC_LIB == 0)
-
 // Global uSD card handler
 sdmmc_card_t* bsp_sdcard = NULL;
 
@@ -1216,13 +1212,13 @@ static bsp_display_type_t bsp_detect_display_type(void)
     // 检测GT911触摸屏
     ret = i2c_master_probe(i2c_handle, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 50);
     if (ret == ESP_OK) {
-        ESP_LOGI(TAG, "Detected GT911 touch controller, using ST7703 display");
+        ESP_LOGI(TAG, "Detected GT911 touch controller, using ILI9881C display");
         display_type = BSP_DISPLAY_TYPE_ILI9881C_GT911;
         return display_type;
     }
 
     // 检测ST7123/ST7121触摸屏
-    ret = i2c_master_probe(i2c_handle, 0x55, 50);
+    ret = i2c_master_probe(i2c_handle, ESP_LCD_TOUCH_IO_I2C_ST7123_ADDRESS, 50);
     if (ret == ESP_OK) {
         esp_lcd_panel_io_handle_t tp_io_handle     = NULL;
         esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
@@ -1344,19 +1340,18 @@ static esp_err_t bsp_enable_dsi_phy_power(void)
 esp_err_t bsp_display_new(const bsp_display_config_t* config, esp_lcd_panel_handle_t* ret_panel,
                           esp_lcd_panel_io_handle_t* ret_io)
 {
-    esp_err_t ret = ESP_OK;
+    ESP_RETURN_ON_FALSE(ret_panel && ret_io, ESP_ERR_INVALID_ARG, TAG, "Missing LCD outputs");
     bsp_lcd_handles_t handles;
-    ret = bsp_display_new_with_handles(config, &handles);
+    ESP_RETURN_ON_ERROR(bsp_display_new_with_handles(config, &handles), TAG, "LCD init failed");
 
     *ret_panel = handles.panel;
     *ret_io    = handles.io;
-
-    return ret;
+    return ESP_OK;
 }
 
 #include "ili9881_init_data.c"
 
-esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_lcd_handles_t* ret_handles)
+static esp_err_t init_ili9881c(bsp_lcd_handles_t* ret_handles)
 {
     esp_err_t ret                     = ESP_OK;
     esp_lcd_panel_io_handle_t io      = NULL;
@@ -1390,7 +1385,7 @@ esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_l
         .dpi_clock_freq_mhz = 60,  // 720*1280 RGB24 60Hz RGB24 // 80,
         .in_color_format    = LCD_COLOR_FMT_RGB565,
         .out_color_format   = LCD_COLOR_FMT_RGB565,
-        .num_fbs            = 1,
+        .num_fbs            = 2,
         .video_timing =
             {
                 .h_size            = BSP_LCD_H_RES,
@@ -1423,11 +1418,11 @@ esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_l
         .reset_gpio_num = -1,
         .vendor_config  = &vendor_config,
     };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_ili9881c(io, &lcd_dev_config, &disp_panel));
-    ESP_ERROR_CHECK(esp_lcd_panel_reset(disp_panel));
-    ESP_ERROR_CHECK(esp_lcd_panel_init(disp_panel));
+    ESP_GOTO_ON_ERROR(esp_lcd_new_panel_ili9881c(io, &lcd_dev_config, &disp_panel), err, TAG, "Create ILI9881C failed");
+    ESP_GOTO_ON_ERROR(esp_lcd_panel_reset(disp_panel), err, TAG, "LCD panel reset failed");
+    ESP_GOTO_ON_ERROR(esp_lcd_panel_init(disp_panel), err, TAG, "LCD panel init failed");
     //  ESP_ERROR_CHECK(esp_lcd_panel_mirror(disp_panel, false, true));
-    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(disp_panel, true));
+    ESP_GOTO_ON_ERROR(esp_lcd_panel_disp_on_off(disp_panel, true), err, TAG, "LCD panel display on failed");
 
     /* Return all handles */
     ret_handles->io           = io;
@@ -1450,30 +1445,6 @@ err:
         esp_lcd_del_dsi_bus(mipi_dsi_bus);
     }
     return ret;
-}
-
-#include "esp_lcd_st7123.h"
-
-// ST7123 触摸坐标打印回调函数
-static void st7123_touch_callback(esp_lcd_touch_handle_t tp)
-{
-    uint16_t touch_x[10];
-    uint16_t touch_y[10];
-    uint16_t touch_strength[10];
-    uint8_t touch_cnt = 0;
-
-    // 读取触摸数据
-    esp_err_t ret = esp_lcd_touch_read_data(tp);
-    if (ret == ESP_OK) {
-        // 获取触摸坐标
-        bool pressed = esp_lcd_touch_get_coordinates(tp, touch_x, touch_y, touch_strength, &touch_cnt, 10);
-
-        if (pressed && touch_cnt > 0) {
-            for (int i = 0; i < touch_cnt; i++) {
-                printf("ST7123 Touch %d: x=%d, y=%d, strength=%d\n", i, touch_x[i], touch_y[i], touch_strength[i]);
-            }
-        }
-    }
 }
 
 // ST7123 vendor specific initialization commands
@@ -1535,14 +1506,12 @@ static const st7123_lcd_init_cmd_t st7123_vendor_specific_init_default[] = {
 };
 
 // 适配st7123/st7121 tab5 屏幕
-esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* config, bsp_lcd_handles_t* ret_handles)
+static esp_err_t init_st712x(bsp_lcd_handles_t* ret_handles, bool is_st7121)
 {
     esp_err_t ret                         = ESP_OK;
     esp_lcd_panel_io_handle_t io          = NULL;
     esp_lcd_panel_handle_t disp_panel     = NULL;
     esp_lcd_dsi_bus_handle_t mipi_dsi_bus = NULL;
-    bsp_display_type_t display_type       = bsp_detect_display_type();
-    bool is_st7121                        = (display_type == BSP_DISPLAY_TYPE_ST7121);
 
     ESP_RETURN_ON_ERROR(bsp_display_brightness_init(), TAG, "Brightness init failed");
     ESP_RETURN_ON_ERROR(bsp_enable_dsi_phy_power(), TAG, "DSI PHY power failed");
@@ -1571,7 +1540,7 @@ esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* con
         .dpi_clock_freq_mhz = 70,  // DPI clock frequency
         .in_color_format    = LCD_COLOR_FMT_RGB565,
         .out_color_format   = LCD_COLOR_FMT_RGB565,
-        .num_fbs            = 1,
+        .num_fbs            = 2,
         .video_timing =
             {
                 .h_size            = 720,
@@ -1625,7 +1594,7 @@ esp_err_t bsp_display_new_with_handles_to_st7123(const bsp_display_config_t* con
     ret_handles->panel        = disp_panel;
     ret_handles->control      = NULL;
 
-    ESP_LOGI(TAG, "ST7123 Display initialized with resolution %dx%d", 720, 1280);
+    ESP_LOGI(TAG, "%s initialized with resolution %dx%d", bsp_display_get_panel_ic(), BSP_LCD_H_RES, BSP_LCD_V_RES);
 
     return ret;
 
@@ -1642,292 +1611,63 @@ err:
     return ret;
 }
 
+esp_err_t bsp_display_new_with_handles(const bsp_display_config_t* config, bsp_lcd_handles_t* ret_handles)
+{
+    ESP_RETURN_ON_FALSE(ret_handles, ESP_ERR_INVALID_ARG, TAG, "Missing LCD handles");
+    *ret_handles = (bsp_lcd_handles_t){0};
+    const bsp_display_type_t type = bsp_detect_display_type();
+    switch (type) {
+        case BSP_DISPLAY_TYPE_ILI9881C_GT911:
+            return init_ili9881c(ret_handles);
+        case BSP_DISPLAY_TYPE_ST7121:
+        case BSP_DISPLAY_TYPE_ST7123:
+            return init_st712x(ret_handles, type == BSP_DISPLAY_TYPE_ST7121);
+        default:
+            return ESP_ERR_INVALID_STATE;
+    }
+}
+
 esp_err_t bsp_touch_new(const bsp_touch_config_t* config, esp_lcd_touch_handle_t* ret_touch)
 {
-    /* Initilize I2C */
-    BSP_ERROR_CHECK_RETURN_ERR(bsp_i2c_init());
-
-    /* Initialize touch */
-    const esp_lcd_touch_config_t tp_cfg = {
-        .x_max        = BSP_LCD_H_RES,
-        .y_max        = BSP_LCD_V_RES,
-        .rst_gpio_num = -1,  // BSP_LCD_TOUCH_RST, // NC
-        .int_gpio_num = 23,  // BSP_LCD_TOUCH_INT,
-        .levels =
-            {
-                .reset     = 0,
-                .interrupt = 0,
-            },
-        .flags =
-            {
-                .swap_xy  = 0,
-                .mirror_x = 0,
-                .mirror_y = 0,
-            },
-    };
-    esp_lcd_panel_io_handle_t tp_io_handle     = NULL;
-    esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
-    tp_io_config.dev_addr                      = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;  // 更改 GT911 地址
-    tp_io_config.scl_speed_hz                  = CONFIG_BSP_I2C_CLK_SPEED_HZ;
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(i2c_handle, &tp_io_config, &tp_io_handle), TAG, "");
-    return esp_lcd_touch_new_i2c_gt911(tp_io_handle, &tp_cfg, ret_touch);
-}
-
-#if (BSP_CONFIG_NO_GRAPHIC_LIB == 0)
-static lv_display_t* bsp_display_lcd_init(const bsp_display_cfg_t* cfg)
-{
-    assert(cfg != NULL);
-    bsp_lcd_handles_t lcd_panels;
-
-    // 动态检测显示屏类型
-    bsp_display_type_t display_type = bsp_detect_display_type();
-
-    if (display_type == BSP_DISPLAY_TYPE_ST7123 || display_type == BSP_DISPLAY_TYPE_ST7121) {
-        BSP_ERROR_CHECK_RETURN_NULL(bsp_display_new_with_handles_to_st7123(NULL, &lcd_panels));
-    } else {
-        BSP_ERROR_CHECK_RETURN_NULL(bsp_display_new_with_handles(NULL, &lcd_panels));
-    }
-
-    /* Add LCD screen */
-    ESP_LOGD(TAG, "Add LCD screen");
-    const lvgl_port_display_cfg_t disp_cfg =
-    {.io_handle      = lcd_panels.io,
-     .panel_handle   = lcd_panels.panel,
-     .control_handle = lcd_panels.control,
-     .buffer_size    = cfg->buffer_size,
-     .double_buffer  = cfg->double_buffer,
-     .hres           = BSP_LCD_H_RES,
-     .vres           = BSP_LCD_V_RES,
-     .monochrome     = false,
-     /* Rotation values must be same as used in esp_lcd for initial settings of the screen */
-     .rotation =
-         {
-             .swap_xy  = false,
-             .mirror_x = false,
-             .mirror_y = false,
-         },
-#if LVGL_VERSION_MAJOR >= 9
-#if CONFIG_BSP_LCD_COLOR_FORMAT_RGB888
-     .color_format = LV_COLOR_FORMAT_RGB888,
-#else
-     .color_format = LV_COLOR_FORMAT_RGB565,
-#endif
-#endif
-     .flags = {
-         .buff_dma    = cfg->flags.buff_dma,
-         .buff_spiram = cfg->flags.buff_spiram,
-#if LVGL_VERSION_MAJOR >= 9
-         .swap_bytes = (BSP_LCD_BIGENDIAN ? true : false),
-#endif
-#if CONFIG_BSP_DISPLAY_LVGL_AVOID_TEAR
-         .sw_rotate = false, /* Avoid tearing is not supported for SW rotation */
-#else
-         .sw_rotate   = cfg->flags.sw_rotate, /* Only SW rotation is supported for 90° and 270° */
-#endif
-#if CONFIG_BSP_DISPLAY_LVGL_FULL_REFRESH
-         .full_refresh = true,
-#elif CONFIG_BSP_DISPLAY_LVGL_DIRECT_MODE
-         .direct_mode = true,
-#endif
-     } };
-
-    const lvgl_port_display_dsi_cfg_t dpi_cfg = {.flags = {
-#if CONFIG_BSP_DISPLAY_LVGL_AVOID_TEAR
-                                                     .avoid_tearing = true,
-#else
-                                                     .avoid_tearing = false,
-#endif
-                                                 }};
-
-    return lvgl_port_add_disp_dsi(&disp_cfg, &dpi_cfg);
-}
-
-esp_lcd_touch_handle_t _lcd_touch_handle;
-
-esp_lcd_touch_handle_t bsp_display_get_touch_handle(void)
-{
-    return _lcd_touch_handle;
-}
-
-static void lvgl_read_cb(lv_indev_t* indev, lv_indev_data_t* data)
-{
-    if (_lcd_touch_handle == NULL) {
-        data->state = LV_INDEV_STATE_REL;
-        return;
-    }
-
-    uint16_t touch_x[1];
-    uint16_t touch_y[1];
-    uint16_t touch_strength[1];
-    uint8_t touch_cnt = 0;
-
-    esp_lcd_touch_read_data(_lcd_touch_handle);
-    bool touchpad_pressed =
-        esp_lcd_touch_get_coordinates(_lcd_touch_handle, touch_x, touch_y, touch_strength, &touch_cnt, 1);
-
-    if (!touchpad_pressed) {
-        data->state = LV_INDEV_STATE_REL;
-    } else {
-        data->state   = LV_INDEV_STATE_PR;
-        data->point.x = touch_x[0];
-        data->point.y = touch_y[0];
-    }
-}
-
-static lv_indev_t* bsp_display_indev_init(lv_display_t* disp)
-{
-    esp_lcd_touch_handle_t tp;
-    BSP_ERROR_CHECK_RETURN_NULL(bsp_touch_new(NULL, &tp));
-    esp_lcd_touch_exit_sleep(tp);  // !!!
-    assert(tp);
-    _lcd_touch_handle = tp;
-
-    disp_indev = lv_indev_create();
-    lv_indev_set_type(disp_indev, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(disp_indev, lvgl_read_cb);
-    lv_indev_set_display(disp_indev, disp);
-
-    return disp_indev;
-}
-
-static lv_indev_t* bsp_display_indev_init_to_st7123(lv_display_t* disp)
-{
-    esp_err_t ret             = ESP_OK;
-    esp_lcd_touch_handle_t tp = NULL;
-
-    /* Initialize I2C for ST7123 touch */
-    BSP_ERROR_CHECK_RETURN_NULL(bsp_i2c_init());
-
-    // bsp_io_expander_pi4ioe_restart_touch();
-
-    /* Initialize ST7123 touch panel */
-    esp_lcd_panel_io_handle_t tp_io_handle     = NULL;
-    esp_lcd_panel_io_i2c_config_t tp_io_config = {
-        .dev_addr            = 0x55,  // ST7123 touch I2C address
-        .control_phase_bytes = 1,
-        .dc_bit_offset       = 0,
-        .lcd_cmd_bits        = 16,
-        .flags =
-            {
-                .disable_control_phase = 1,
-            },
-    };
-    tp_io_config.scl_speed_hz = CONFIG_BSP_I2C_CLK_SPEED_HZ;
-
-    ret = esp_lcd_new_panel_io_i2c(bsp_i2c_get_handle(), &tp_io_config, &tp_io_handle);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to create ST7123 touch I2C IO: %s", esp_err_to_name(ret));
-        return NULL;
-    }
+    ESP_RETURN_ON_FALSE(ret_touch, ESP_ERR_INVALID_ARG, TAG, "Missing touch handle");
+    *ret_touch = NULL;
+    const bsp_display_type_t type = bsp_detect_display_type();
+    ESP_RETURN_ON_FALSE(type != BSP_DISPLAY_TYPE_UNKNOWN, ESP_ERR_INVALID_STATE, TAG, "No touch bus");
 
     const esp_lcd_touch_config_t tp_cfg = {
         .x_max        = BSP_LCD_H_RES,
         .y_max        = BSP_LCD_V_RES,
-        .rst_gpio_num = -1,  // BSP_LCD_TOUCH_RST, // NC
-        .int_gpio_num = 23,  // BSP_LCD_TOUCH_INT,
-        .levels =
-            {
-                .reset     = 0,
-                .interrupt = 0,
-            },
-        .flags =
-            {
-                .swap_xy  = 0,
-                .mirror_x = 0,
-                .mirror_y = 0,
-            },
+        .rst_gpio_num = GPIO_NUM_NC,
+        .int_gpio_num = GPIO_NUM_23,
     };
-
-    ret = esp_lcd_touch_new_i2c_st7123(tp_io_handle, &tp_cfg, &tp);
-    if (ret != ESP_OK || tp == NULL) {
-        ESP_LOGE(TAG, "Failed to create ST712x touch panel: %s", esp_err_to_name(ret));
-        esp_lcd_panel_io_del(tp_io_handle);
-        return NULL;
+    const bool gt911 = type == BSP_DISPLAY_TYPE_ILI9881C_GT911;
+    esp_lcd_panel_io_i2c_config_t io_cfg = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
+    if (gt911) {
+        io_cfg          = (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
+        io_cfg.dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
     }
+    io_cfg.scl_speed_hz = CONFIG_BSP_I2C_CLK_SPEED_HZ;
+    esp_lcd_panel_io_handle_t io = NULL;
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(i2c_handle, &io_cfg, &io), TAG, "Create touch IO failed");
 
-    // Exit sleep mode for touch panel
-    // esp_lcd_touch_exit_sleep(tp);
-
-    // Store the touch handle globally
-    _lcd_touch_handle = tp;
-
-    /* Add touch input to LVGL */
-    const lvgl_port_touch_cfg_t touch_cfg = {
-        .disp   = disp,
-        .handle = tp,
-    };
-
-    lv_indev_t* indev = lvgl_port_add_touch(&touch_cfg);
-    if (indev == NULL) {
-        ESP_LOGE(TAG, "Failed to add ST712x touch to LVGL");
-        esp_lcd_panel_io_del(tp_io_handle);
-        return NULL;
+    esp_lcd_touch_handle_t touch = NULL;
+    esp_err_t ret = gt911 ? esp_lcd_touch_new_i2c_gt911(io, &tp_cfg, &touch)
+                          : esp_lcd_touch_new_i2c_st7123(io, &tp_cfg, &touch);
+    if (ret != ESP_OK || !touch) {
+        esp_lcd_panel_io_del(io);
+        return ret == ESP_OK ? ESP_FAIL : ret;
     }
-
-    ESP_LOGI(TAG, "ST712x touch panel initialized successfully");
-    return indev;
-}
-
-lv_display_t* bsp_display_start(void)
-{
-    bsp_display_cfg_t cfg = {.lvgl_port_cfg = ESP_LVGL_PORT_INIT_CONFIG(),
-                             .buffer_size   = BSP_LCD_DRAW_BUFF_SIZE,
-                             .double_buffer = BSP_LCD_DRAW_BUFF_DOUBLE,
-                             .flags         = {
-#if CONFIG_BSP_LCD_COLOR_FORMAT_RGB888
-                                 .buff_dma = false,
-#else
-                                 .buff_dma = true,
-#endif
-                                 .buff_spiram = false,
-                                 .sw_rotate   = true,
-                             }};
-    return bsp_display_start_with_config(&cfg);
-}
-
-lv_display_t* bsp_display_start_with_config(const bsp_display_cfg_t* cfg)
-{
-    lv_display_t* disp;
-
-    assert(cfg != NULL);
-    BSP_ERROR_CHECK_RETURN_NULL(lvgl_port_init(&cfg->lvgl_port_cfg));
-
-    BSP_ERROR_CHECK_RETURN_NULL(bsp_display_brightness_init());
-
-    BSP_NULL_CHECK(disp = bsp_display_lcd_init(cfg), NULL);
-
-    // 动态检测显示屏类型并初始化对应的触摸屏
-    bsp_display_type_t display_type = bsp_detect_display_type();
-
-    if (display_type == BSP_DISPLAY_TYPE_ST7123 || display_type == BSP_DISPLAY_TYPE_ST7121) {
-        BSP_NULL_CHECK(disp_indev = bsp_display_indev_init_to_st7123(disp), NULL);
-    } else {
-        BSP_NULL_CHECK(disp_indev = bsp_display_indev_init(disp), NULL);
+    if (gt911) {
+        ret = esp_lcd_touch_exit_sleep(touch);
+        if (ret != ESP_OK) {
+            esp_lcd_touch_del(touch);
+            esp_lcd_panel_io_del(io);
+            return ret;
+        }
     }
-
-    return disp;
+    *ret_touch = touch;
+    return ESP_OK;
 }
-
-lv_indev_t* bsp_display_get_input_dev(void)
-{
-    return disp_indev;
-}
-
-void bsp_display_rotate(lv_display_t* disp, lv_disp_rotation_t rotation)
-{
-    lv_disp_set_rotation(disp, rotation);
-}
-
-bool bsp_display_lock(uint32_t timeout_ms)
-{
-    return lvgl_port_lock(timeout_ms);
-}
-
-void bsp_display_unlock(void)
-{
-    lvgl_port_unlock();
-}
-#endif  // (BSP_CONFIG_NO_GRAPHIC_LIB == 0)
 
 //==================================================================================
 // usb

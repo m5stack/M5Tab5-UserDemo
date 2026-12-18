@@ -2,163 +2,132 @@
 
 User demo source code of [M5Tab5](https://docs.m5stack.com/en/products/sku/k145) and M5Tab5X (SKU: C145-X/K145-X).
 
+**[Open the Live Demo](https://m5stack.github.io/M5Tab5-UserDemo/)** to try
+both models in your browser with simulated peripherals.
+
 ## Build
 
-### Fetch Dependencies
+The firmware, web demo, and desktop simulator share the same [application](app/).
+Run this once from the repository root with Python 3 and Git to fetch
+the [pinned MooncakeUI version](repos.json).
 
 ```bash
-python ./fetch_repos.py
+python3 fetch_repos.py
 ```
 
-## Desktop Build
+### Firmware
 
-#### Tool Chains
+Load the [ESP-IDF v5.5.7](https://github.com/espressif/esp-idf/releases/tag/v5.5.7) environment.
+ESP-IDF 6.x is unsupported due to a
+[camera initialization issue](https://github.com/espressif/esp-video-components/issues/99).
 
-```bash
-sudo apt install build-essential cmake libsdl2-dev
-```
+Build separate firmware for each board with a fresh `sdkconfig`. In
+`idf.py menuconfig`, go to **Component config → Hardware settings → Chip revision**.
 
-#### Build
-
-```bash
-mkdir build && cd build
-```
-
-```bash
-cmake .. && make -j8
-```
-
-#### Run
-
-```bash
-./desktop/app_desktop_build
-```
-
-## IDF Build
-
-#### Tool Chains
-
-Use ESP-IDF **v5.5.5** with the two patches below, and that SDK's own Python
-environment and toolchain. Load the SDK environment before configuring or building.
-
-The component versions are pinned to the existing dependency set, including
-`esp_video 2.5.0`, `esp_ipa 2.4.0`, `esp_cam_sensor 2.6.0`, and `esp_lvgl_port 2.8.0`.
-ESP-IDF 6.x is not supported: with the pinned IPA component, camera initialization
-on P4 revisions below 3.0 may panic with an illegal instruction
-([esp-video-components issue #99](https://github.com/espressif/esp-video-components/issues/99)).
-
-#### Required ESP-IDF Patches
-
-Both patches are official Espressif fixes from the ESP-IDF `release/v5.5` branch
-that are not included in v5.5.5. The bundled files are the unmodified upstream patches.
-
-- [PPA rotation patch](Patch/esp-idf-e106b16-ppa-rotation.patch), from
-  [commit e106b16](https://github.com/espressif/esp-idf/commit/e106b16b9adf5af60785a3ee8032cf6e877edfe4).
-  Required with `CONFIG_LVGL_PORT_ENABLE_PPA=y`. It corrects the DIG-734
-  workaround's width/height calculations for 90/270-degree rotation, preventing
-  affected PPA transfers from missing the completion interrupt and leaving the UI
-  frozen while waiting for the transfer to finish.
-- [MPLL calibration patch](Patch/esp-idf-f957936-mpll-calibration.patch), from
-  [commit f957936](https://github.com/espressif/esp-idf/commit/f9579368e4e8786336bf9a02aae6da07b60e6373).
-  It fixes ESP32-P4 MPLL calibration failures. The MPLL clocks PSRAM; on P4
-  revision 3.x the patch uses a revision-specific MPLL configuration at startup
-  and after light sleep.
-
-The PPA commands below check and apply only the driver file; the patch's test
-changes are not needed to build the firmware.
-
-From this repository root, with the ESP-IDF environment loaded, check whether the
-patches are already applied. Skip each patch whose reverse check succeeds:
-
-```bash
-ppa_patch_path="$PWD/Patch/esp-idf-e106b16-ppa-rotation.patch"
-mpll_patch_path="$PWD/Patch/esp-idf-f957936-mpll-calibration.patch"
-git -C "$IDF_PATH" apply --reverse --check --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-git -C "$IDF_PATH" apply --reverse --check "$mpll_patch_path"
-```
-
-For each patch that is not applied yet, run its check and apply it only if the
-check succeeds, then rebuild and flash the firmware:
-
-```bash
-git -C "$IDF_PATH" apply --check --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-git -C "$IDF_PATH" apply --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-
-git -C "$IDF_PATH" apply --check "$mpll_patch_path"
-git -C "$IDF_PATH" apply "$mpll_patch_path"
-```
-
-#### Build
+| Board | Select ESP32-P4 revisions < 3.0 | CPU | PSRAM |
+| --- | --- | --- | --- |
+| Tab5X (default) | Disabled | 400 MHz | 250 MHz |
+| Tab5 | Enabled, minimum revision v1.0 | 360 MHz | 200 MHz |
 
 ```bash
 cd platforms/tab5
-```
-
-```bash
+idf.py menuconfig
 idf.py build
-```
-
-#### Flash
-
-```bash
 idf.py flash
 ```
 
-### Device Build Configuration
+If Wi-Fi reports a coprocessor version mismatch, update the ESP32-C6 with
+the bundled [ESP-Hosted 2.12.12 firmware](platforms/tab5/wifi_c6_fw/).
 
-Run menuconfig from `platforms/tab5`:
+### Web
+
+Requires Bash, CMake 3.21+, and Ninja. The first build installs Emscripten
+under `.cache/`.
 
 ```bash
-idf.py menuconfig
+./platforms/web/build.sh
+python3 -m http.server 8125 --bind 127.0.0.1 --directory build/web/site
 ```
 
-Then open
-`Component config -> Hardware settings -> Chip revision`.
+Open the [web demo](http://127.0.0.1:8125/) and use the dots or arrow keys
+to switch between Tab5 and Tab5X.
 
-| Hardware | Select ESP32-P4 revisions < 3.0 | CPU | PSRAM |
-|---|---|---|---|
-| Tab5 with P4 revision < 3.0 | Enable | 360 MHz | 200 MHz |
-| Tab5X with P4 revision >= 3.0 | Disable | 400 MHz | 250 MHz |
+To publish, select **GitHub Actions** under **Settings → Pages** and manually
+run the [Deploy Web demo to GitHub Pages workflow](.github/workflows/pages.yml).
 
-The default configuration targets Tab5X. For Tab5, enabling the option is the
-only change needed: the project then selects Rev v1.0 as the minimum supported
-revision, and ESP-IDF switches the CPU and PSRAM to the values above. Keep the
-minimum revision at v1.0 or later, because the camera's lens shading and
-white-balance correction are only built for those revisions.
+#### Standalone (optional)
 
-The option also places the ESP-Hosted Wi-Fi buffers: PSRAM with a 64-byte L2
-cache line on Tab5, which has less internal RAM, and internal RAM with a 128-byte
-line on Tab5X. An existing `sdkconfig` keeps its values when you switch boards;
-if they do not match, the build stops and names the menuconfig settings to change.
+For development, build the Canvas 2D previews without WebGL or the device frame.
 
-Build separate firmware for the two revision families. ESP-IDF selects the
-MIPI DSI PHY reference clock from this revision configuration automatically.
-The configuration is saved in the project's `sdkconfig`. The defaults use Size
-(`-Os`) optimization.
+```bash
+./platforms/web/build.sh standalone
+python3 -m http.server 8126 --bind 127.0.0.1 --directory build/web/standalone
+```
 
-#### ESP32-C6 Coprocessor
+Open [Tab5](http://127.0.0.1:8126/tab5/) or [Tab5X](http://127.0.0.1:8126/tab5x/).
+Append `tab5` or `tab5x` to the build command to build just that model.
 
-Wi-Fi runs on the on-board ESP32-C6 through ESP-Hosted, and the host side uses
-`esp_hosted` 2.12.12. If the C6 still runs older ESP-Hosted firmware, the boot
-log reports a version mismatch such as `Co-proc [0.0.0]`. Update the C6 to the
-matching ESP-Hosted slave firmware to clear it. The merged image for the C6
-(ESP-Hosted 2.12.12, SDIO, written at offset 0x0) and its flash command are in
-`platforms/tab5/wifi_c6_fw`.
+### Desktop simulator
+
+Requires CMake 3.21+, a C++20 compiler, and SDL2. Install FFmpeg to include
+the demo music.
+
+```bash
+cmake -S . -B build/tab5x
+cmake --build build/tab5x --target app_desktop_build -j8
+./build/tab5x/desktop/app_desktop_build
+```
+
+For Tab5, use `build/tab5` throughout and add `-DTAB5_BOARD_TAB5X=OFF` to
+the first command.
+
+## Tests
+
+Run the headless tests for startup, card interactions, rhythm game replay,
+camera capture and display transfers with the desktop dependencies.
+
+```bash
+cmake -S tests -B build/tests -DCMAKE_BUILD_TYPE=Release
+cmake --build build/tests -j8
+ctest --test-dir build/tests --output-on-failure
+```
+
+<details>
+<summary>Browser tests with Playwright</summary>
+
+Start the [web demo and standalone servers](#web) and run the tests in
+another terminal at the repository root.
+
+```bash
+(
+  source .cache/emsdk/emsdk_env.sh
+  export PATH="$(dirname "$EMSDK_NODE"):$PATH"
+  export npm_config_cache="$PWD/.cache/web/npm" NODE_PATH="$PWD/.cache/web/node_modules"
+  export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/web/browsers"
+  npm install --prefix .cache/web --no-save --ignore-scripts playwright-core@1.64.1
+  if [ "$(uname)" = Darwin ]; then
+    export PLAYWRIGHT_CHANNEL=chromium
+    node .cache/web/node_modules/playwright-core/cli.js install chromium --no-shell
+  else
+    node .cache/web/node_modules/playwright-core/cli.js install chromium --only-shell
+  fi
+  node tests/web/site.cjs
+  node tests/web/standalone.cjs
+)
+```
+
+</details>
 
 ## Acknowledgments
 
-This project references the following open-source libraries and resources:
-
-- https://github.com/lvgl/lvgl
-- https://www.heroui.com
-- https://github.com/Forairaaaaa/smooth_ui_toolkit
-- https://github.com/Forairaaaaa/mooncake
-- https://github.com/Forairaaaaa/mooncake_log
-- https://github.com/alexreinert/piVCCU/blob/master/kernel/rtc-rx8130.c
-- https://components.espressif.com/components/espressif/esp_cam_sensor
-- https://components.espressif.com/components/espressif/esp_ipa
-- https://components.espressif.com/components/espressif/esp_sccb_intf
-- https://components.espressif.com/components/espressif/esp_video
-- https://components.espressif.com/components/espressif/esp_lvgl_port
-- https://github.com/jarzebski/Arduino-INA226
-- https://github.com/boschsensortec/BMI270_SensorAPI
+- [The Apple Doesn't Fall Far From the Tree](https://www.raphaelsalaja.com/work/apple) by Raphael Salaja
+- [Phigros](https://play.google.com/store/apps/details?id=com.PigeonGames.Phigros) by Pigeon Games
+- [HeroUI v2](https://v2.heroui.com/)
+- [MooncakeUI](https://github.com/Forairaaaaa/mooncake-ui)
+- [RX8130](https://github.com/alexreinert/piVCCU/blob/master/kernel/rtc-rx8130.c)
+- [INA226](https://github.com/jarzebski/Arduino-INA226)
+- [BMI270](https://github.com/boschsensortec/BMI270_SensorAPI)
+- [esp_cam_sensor](https://components.espressif.com/components/espressif/esp_cam_sensor)
+- [esp_ipa](https://components.espressif.com/components/espressif/esp_ipa)
+- [esp_sccb_intf](https://components.espressif.com/components/espressif/esp_sccb_intf)
+- [esp_video](https://components.espressif.com/components/espressif/esp_video)

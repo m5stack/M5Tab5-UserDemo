@@ -74,10 +74,9 @@ upstream does. An earlier local change forced gray-world AWB for SC202CS on
 old P4 against the pink cast; with the sensor black level handled in the
 application and the gains moved into LSC, it is no longer needed and was removed.
 
-## Camera startup and refresh synchronization
+## Camera frame handoff
 
-`platforms/tab5/main/hal/components/hal_camera.cpp` retains overlapping camera
-DQBUF with LVGL refresh, double display buffers and bounded refresh callback
-registration. Registration uses positive lock-wait slices of at most 20 ms and
-an overall 1000 ms timeout, checks stop requests and yields between failures.
-Cancellation uses normal cleanup.
+`platforms/tab5/main/hal/components/hal_camera.cpp` publishes mirrored RGB565
+frames through a two-slot capture session. The display borrows the latest
+frame while composing. A stop request revokes publication immediately and
+the capture task completes cleanup before another session can start.

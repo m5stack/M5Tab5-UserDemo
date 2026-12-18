@@ -36,3 +36,6 @@
  * launcher shows the same string, so change it here only. Must stay within 32 bytes.
  */
 #define TAB5_BOARD_WIFI_AP_SSID TAB5_BOARD_NAME "-UserDemo-WiFi"
+
+// Both boards show the same firmware version at startup and in the P4 panel.
+#define TAB5_FIRMWARE_VERSION "V1.0"

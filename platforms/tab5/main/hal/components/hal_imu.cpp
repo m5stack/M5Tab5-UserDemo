@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal/hal_esp32.h"
-#include <mooncake_log.h>
+#include <esp_log.h>
 #include <vector>
 #include <driver/gpio.h>
 #include <memory>
@@ -18,26 +18,26 @@
 #include "esp_timer.h"
 #include "accel_gyro_bmi270.h"
 
-static const std::string _tag = "imu";
+static constexpr char _tag[] = "imu";
 
 void HalEsp32::clearImuIrq()
 {
-    mclog::tagInfo(_tag, "clear imu irq");
+    ESP_LOGI(_tag, "clear imu irq");
     accel_gyro_bmi270_init(bsp_i2c_get_handle());
     if (accel_gyro_bmi270_check_irq()) {
         accel_gyro_bmi270_clear_irq_int();
-        mclog::tagInfo(_tag, "imu irq detected! clear it!");
+        ESP_LOGI(_tag, "imu irq detected! clear it!");
     }
 }
 
 void HalEsp32::imu_init()
 {
-    mclog::tagInfo(_tag, "imu init");
+    ESP_LOGI(_tag, "imu init");
 
     accel_gyro_bmi270_init(bsp_i2c_get_handle());
     if (accel_gyro_bmi270_check_irq()) {
         accel_gyro_bmi270_clear_irq_int();
-        mclog::tagInfo(_tag, "imu irq detected! clear it!");
+        ESP_LOGI(_tag, "imu irq detected! clear it!");
     }
     accel_gyro_bmi270_enable_sensor();
 }
@@ -58,14 +58,14 @@ void HalEsp32::updateImuData()
 
 void HalEsp32::sleepAndShakeWakeup()
 {
-    mclog::tagInfo(_tag, "start aleep and shake wakeup");
+    ESP_LOGI(_tag, "start aleep and shake wakeup");
 
     clearRtcIrq();
     clearImuIrq();
 
     delay(200);
 
-    mclog::tagInfo(_tag, "set motion irq");
+    ESP_LOGI(_tag, "set motion irq");
     accel_gyro_bmi270_motion_irq();
 
     // delay(800);

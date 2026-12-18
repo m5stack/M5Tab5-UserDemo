@@ -1,0 +1,245 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+  --paper: #f6f6f7;
+  --ink: #141416;
+  --dot: #89898e;
+  --action: #343438;
+  --surface: #fff;
+  --hover: #e7e7ea;
+  --shadow: rgb(24 23 29 / 32%);
+  --focus: #98621b;
+  background: var(--paper);
+  color: var(--ink);
+  --width: min(81vw, 108dvh, 1024px);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #29292c;
+  --ink: #fafafa;
+  --dot: #99999e;
+  --action: #f0f0f2;
+  --surface: #39393d;
+  --hover: #48484e;
+  --shadow: rgb(0 0 0 / 65%);
+  --focus: var(--action);
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.actions {
+  position: fixed;
+  z-index: 1;
+  top: max(20px, env(safe-area-inset-top));
+  right: max(24px, env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+}
+
+.actions > * {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--action);
+  background: var(--surface);
+  touch-action: manipulation;
+}
+
+.actions svg { width: 21px; height: 21px; }
+#theme svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:root:not([data-theme="dark"]) .sun,
+:root[data-theme="dark"] .moon { display: none; }
+
+@media (hover: hover) {
+  .actions > :hover { background: var(--hover); color: var(--ink); }
+}
+
+.actions > :active { background: var(--hover); }
+
+main {
+  height: 100dvh;
+  display: grid;
+  /* Keep the controls with the tablet, even on tall or 4K displays. */
+  grid-template-rows: minmax(44px, 132px) auto minmax(44px, 132px);
+  align-content: center;
+  justify-items: center;
+  align-items: center;
+  touch-action: pinch-zoom;
+}
+
+h1 {
+  display: grid;
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: -.036em;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+h1 a {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding-inline: .35em;
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+  border-radius: .25em;
+}
+
+h1 span { pointer-events: none; }
+h1 a[inert] span { opacity: 0; }
+h1 a:is(:hover, :focus-visible) span {
+  text-decoration: underline;
+  text-decoration-thickness: .065em;
+  text-underline-offset: .16em;
+}
+h1 a:active { color: var(--dot); }
+
+.devices {
+  position: relative;
+  width: var(--width);
+  aspect-ratio: 128 / 80;
+}
+
+.slot, .device, .shadow, .device > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.device {
+  --shell: #f7f7f6;
+  --rim: #c7c7c9;
+  will-change: transform;
+}
+
+.device[data-board="tab5x"] {
+  --shell: #1e1d1d;
+  --rim: #555352;
+}
+
+/* Leave transparent texels outside the bezel for filtering at shallow angles. */
+.device > svg {
+  padding: 2px;
+  inset: -2px;
+}
+
+.shadow {
+  background: var(--shadow);
+  border-radius: 6% / 9.6%;
+  filter: blur(calc(var(--width) * .04));
+  transform: translateY(3%) scale(.98, .975);
+  opacity: .54;
+  pointer-events: none;
+}
+
+.slot:not(.current) {
+  cursor: pointer;
+}
+
+.lcd {
+  position: absolute;
+  left: 6.875%;
+  top: 11.1875%;
+  width: 86.25%;
+  height: 77.625%;
+  background: #151619;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+
+/* Paint the glass lip over the canvas. Its inner edge is filtered with the
+   device even when the compositor hard-clips the tilted canvas layer. */
+.lcd::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid;
+  color: #202023;
+  box-shadow: inset 0 0 1px .75px;
+  pointer-events: none;
+}
+
+.slot:not(.current) .lcd, canvas {
+  pointer-events: none;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+}
+
+button {
+  appearance: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+}
+
+nav button {
+  width: 24px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--dot);
+}
+
+nav button::before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+nav button:hover { color: color-mix(in srgb, var(--dot) 80%, var(--ink)); }
+nav button[aria-pressed="true"] { color: var(--ink); cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (max-width: 600px), (max-height: 500px) {
+  .actions {
+    top: max(8px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  h1 { font-size: 1.375rem; }
+}
+
+@media (max-height: 500px) {
+  :root { --width: min(73vw, 101dvh, (100dvh - 88px) * 128 / 80); }
+  h1 { font-size: 1.125rem; }
+}

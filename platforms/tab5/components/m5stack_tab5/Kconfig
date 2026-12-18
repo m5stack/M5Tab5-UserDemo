@@ -84,23 +84,6 @@ menu "Board Support Package (ESP32-P4)"
             help
                 Let DPI LCD driver create a specified number of frame-size buffers. Only when it is set to multiple can the avoiding tearing be turned on.
 
-        config BSP_DISPLAY_LVGL_AVOID_TEAR
-            bool "Avoid tearing effect"
-            depends on BSP_LCD_DPI_BUFFER_NUMS > 1
-            default "n"
-            help
-                Avoid tearing effect through LVGL buffer mode and double frame buffers of RGB LCD. This feature is only available for RGB LCD.
-
-        choice BSP_DISPLAY_LVGL_MODE
-            depends on BSP_DISPLAY_LVGL_AVOID_TEAR
-            prompt "Select LVGL buffer mode"
-            default BSP_DISPLAY_LVGL_FULL_REFRESH
-            config BSP_DISPLAY_LVGL_FULL_REFRESH
-                bool "Full refresh"
-            config BSP_DISPLAY_LVGL_DIRECT_MODE
-                bool "Direct mode"
-        endchoice
-            
         config BSP_DISPLAY_BRIGHTNESS_LEDC_CH
         int "LEDC channel index"
         default 1

@@ -4,4 +4,3 @@ build
 dependencies
 .DS_Store
 test_firmware/
-lv_p/

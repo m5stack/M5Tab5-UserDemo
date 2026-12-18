@@ -53,7 +53,7 @@
 #define setbit(x, y)     x |= (0x01 << y)
 #define clrbit(x, y)     x &= ~(0x01 << y)
 #define reversebit(x, y) x ^= (0x01 << y)
-#define getbit(x, y)     ((x) >> (y)&0x01)
+#define getbit(x, y)     ((x) >> (y) & 0x01)
 
 static uint8_t bcd2dec(uint8_t val)
 {

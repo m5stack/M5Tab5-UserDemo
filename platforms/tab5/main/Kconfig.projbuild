@@ -1,3 +1,10 @@
+# The launcher clock uses NumberFlow, including with an existing pre-Kit sdkconfig.
+config TAB5_LAUNCHER
+    bool
+    default y
+    select MCUI_ENABLE_CORE
+    select MCUI_ENABLE_KIT
+
 # Tab5 (ESP32-P4 revision 1.x) needs a minimum supported revision of v1.0 or later.
 # esp_video builds lens shading correction, which also applies the white-balance
 # gains on these revisions, only when CONFIG_ESP32P4_REV_MIN_FULL >= 100.
@@ -24,9 +31,3 @@ choice CACHE_L2_CACHE_LINE_SIZE
     default CACHE_L2_CACHE_LINE_64B if ESP32P4_SELECTS_REV_LESS_V3
     default CACHE_L2_CACHE_LINE_128B
 endchoice
-
-# LVGL's PPA draw unit requires the draw buffer alignment to equal the L2 cache line size.
-config LV_DRAW_BUF_ALIGN
-    int
-    default 64 if CACHE_L2_CACHE_LINE_64B
-    default 128 if CACHE_L2_CACHE_LINE_128B
