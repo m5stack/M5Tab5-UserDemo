@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal/hal_esp32.h"
-#include <mooncake_log.h>
 #include <vector>
 #include <driver/gpio.h>
 #include <memory>
@@ -84,7 +83,7 @@ static void _rs485_test_task(void* param)
 
 void HalEsp32::rs485_init()
 {
-    mclog::tagInfo(TAG, "rs485 init");
+    ESP_LOGI(TAG, "rs485 init");
 
     uart_config_t uart_config;
     uart_config.baud_rate           = 115200;

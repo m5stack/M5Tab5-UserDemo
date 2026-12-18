@@ -1,13 +1,24 @@
-file(GLOB_RECURSE APP_LAYER_SRCS
-    ../../../app/*.c
-    ../../../app/*.cc
-    ../../../app/*.cpp
-)
-
-file(GLOB_RECURSE MY_HAL_SRCS
-    ./hal/*.c
-    ./hal/*.cc
-    ./hal/*.cpp
+include("${CMAKE_CURRENT_LIST_DIR}/../../../app/sources.cmake")
+# Both P4 revisions use the device compositor. Desktop and Web keep the floating-point reference.
+list(FILTER APP_LAYER_SRCS EXCLUDE REGEX "/graphics/backdrop[.]cpp$")
+set(MY_HAL_SRCS
+    hal/components/hal_audio.cpp
+    hal/components/hal_camera.cpp
+    hal/components/hal_imu.cpp
+    hal/components/hal_power.cpp
+    hal/components/hal_rs485.cpp
+    hal/components/hal_usb.cpp
+    hal/components/hal_wifi.cpp
+    hal/hal_esp32.cpp
+    hal/settings.cpp
+    display/backdrop.cpp
+    display/card_warp.cpp
+    display/dsi_display.cpp
+    display/gaussian.cpp
+    display/shadow.cpp
+    display/warp_rows.cpp
+    input/device.cpp
+    hal/utils/rx8130/rx8130.cpp
 )
 
 idf_component_register(
@@ -19,13 +30,32 @@ idf_component_register(
         "../audio/shutdown_sfx.mp3"
 )
 
+target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_20)
+
 # Board variant for the app layer (see app/hal/board_variant.h). ESP32-P4 rev < 3.0 means Tab5,
 # rev >= 3.0 means Tab5X; the chip revision range in menuconfig is the single source of truth.
+include("${CMAKE_CURRENT_LIST_DIR}/../../../app/assets/images.cmake")
 if(CONFIG_ESP32P4_SELECTS_REV_LESS_V3)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE TAB5_BOARD_TAB5X=0)
+    set(tab5x 0)
 else()
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE TAB5_BOARD_TAB5X=1)
+    set(tab5x 1)
 endif()
+tab5_embed_images(${COMPONENT_LIB} "${tab5x}")
+target_compile_definitions(${COMPONENT_LIB} PRIVATE TAB5_BOARD_TAB5X=${tab5x} TAB5_DEVICE_DISPLAY=1)
+
+set(shadow_table "${CMAKE_CURRENT_BINARY_DIR}/shadow_table.inc")
+set(shadow_script "${CMAKE_CURRENT_LIST_DIR}/../../../tools/bake_shadow.py")
+add_custom_command(OUTPUT "${shadow_table}"
+    COMMAND "${PYTHON}" "${shadow_script}" "${shadow_table}"
+    DEPENDS "${shadow_script}"
+    VERBATIM)
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+set_source_files_properties(display/shadow.cpp PROPERTIES OBJECT_DEPENDS "${shadow_table}")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../../../app/graphics/card_warp.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../app/graphics/entrance.cpp"
+    display/backdrop.cpp display/card_warp.cpp display/gaussian.cpp display/shadow.cpp display/warp_rows.cpp
+    PROPERTIES COMPILE_OPTIONS "-O3")
 
 # ESP-Hosted buffer placement must match the board (see main/Kconfig.projbuild). An existing
 # sdkconfig keeps these values when the chip revision range is switched, so check them here

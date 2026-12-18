@@ -1,35 +1,55 @@
-import os
-import subprocess
 import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
 
 
-def clone_or_update_repo(repo_url, path, branch):
-    command = []
-    command.append('git')
-    command.append('clone')
-    
-    if branch:
-        command.append('-b')
-        command.append(branch)
+def git(directory, *args):
+    return subprocess.run(
+        ["git", *args], cwd=directory, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout.strip()
 
-    command.append(repo_url)
-    command.append(path)
 
-    subprocess.run(command)
+def verify(directory, commit):
+    if not (directory / ".git").exists():
+        raise RuntimeError(f"{directory} is not a Git checkout")
+    actual = git(directory, "rev-parse", "HEAD")
+    if actual != commit:
+        raise RuntimeError(f"{directory} is at {actual}, expected {commit}")
+    if git(directory, "status", "--porcelain", "--untracked-files=normal"):
+        raise RuntimeError(f"{directory} has local changes")
+
+
+def fetch(directory, url, commit):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"Invalid commit for {directory}: {commit}")
+    if directory.exists() or directory.is_symlink():
+        verify(directory, commit)
+        return
+
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
+        checkout = Path(temp) / directory.name
+        git(temp, "init", "-q", checkout.name)
+        git(checkout, "remote", "add", "origin", url)
+        git(checkout, "fetch", "--depth=1", "--no-tags", "origin", commit)
+        git(checkout, "checkout", "-q", "--detach", "FETCH_HEAD")
+        verify(checkout, commit)
+        checkout.rename(directory)
+
 
 def main():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    config_path = os.path.join(script_dir, 'repos.json')
-
-    with open(config_path) as f:
-        repos = json.load(f)
-
+    root = Path(__file__).resolve().parent
+    repos = json.loads((root / "repos.json").read_text(encoding="utf-8"))
     for repo in repos:
-        repo_path = os.path.join(script_dir, repo['path'])
-        branch = repo.get('branch')
-        clone_or_update_repo(repo['url'], repo_path, branch)
+        fetch(root / repo["path"], repo["url"], repo["commit"])
+        print(f"{repo['path']} @ {repo['commit'][:12]}")
 
 
 if __name__ == "__main__":
-    print("start fetching dependent repos..")
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"Dependency setup failed: {exc}")

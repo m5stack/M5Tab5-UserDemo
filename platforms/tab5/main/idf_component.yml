@@ -14,7 +14,6 @@ dependencies:
     version: 2.5.0
     override_path: ../components/espressif__esp_video
   espressif/esp_codec_dev: 1.6.2
-  espressif/esp_lvgl_port: 2.8.0
   espressif/esp_lcd_touch: 1.2.1
 
   # Pin the remaining registry dependencies to the existing lock-file versions.
@@ -60,7 +59,4 @@ dependencies:
     require: "no"
   espressif/wifi_remote_over_eppp:
     version: 0.3.3
-    require: "no"
-  lvgl/lvgl:
-    version: 9.5.0
     require: "no"

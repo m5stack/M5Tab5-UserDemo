@@ -4,18 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal/hal_esp32.h"
-#include <mooncake_log.h>
 #include <vector>
 #include <memory>
-#include <string.h>
+#include <cstring>
 #include <bsp/m5stack_tab5.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <esp_wifi.h>
-#include <nvs_flash.h>
 #include <esp_event.h>
 #include <esp_log.h>
-#include <nvs_flash.h>
 #include <esp_netif.h>
 #include <esp_wifi_default.h>
 #include <esp_wifi_netif.h>
@@ -173,36 +170,19 @@ void wifi_init_softap()
     ESP_LOGI(TAG, "Wi-Fi AP started. SSID:%s password:%s", WIFI_SSID, WIFI_PASS);
 }
 
-static void wifi_ap_test_task(void* param)
+static void start_ap_task(void*)
 {
+    ESP_LOGI(TAG, "wifi init");
+
     wifi_init_softap();
     start_webserver();
-
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-    vTaskDelete(NULL);
-}
-
-bool HalEsp32::wifi_init()
-{
-    mclog::tagInfo(TAG, "wifi init");
-
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(ret);
-
-    xTaskCreate(wifi_ap_test_task, "ap", 4096, nullptr, 5, nullptr);
-    return true;
+    vTaskDelete(nullptr);
 }
 
 void HalEsp32::setExtAntennaEnable(bool enable)
 {
     _ext_antenna_enable = enable;
-    mclog::tagInfo(TAG, "set ext antenna enable: {}", _ext_antenna_enable);
+    ESP_LOGI(TAG, "set ext antenna enable: %s", _ext_antenna_enable ? "true" : "false");
     bsp_set_ext_antenna_enable(_ext_antenna_enable);
 }
 
@@ -211,7 +191,7 @@ bool HalEsp32::getExtAntennaEnable()
     return _ext_antenna_enable;
 }
 
-void HalEsp32::startWifiAp()
+bool HalEsp32::startWifiAp()
 {
-    wifi_init();
+    return _nvs_ready && xTaskCreate(start_ap_task, "ap", 4096, nullptr, 5, nullptr) == pdPASS;
 }

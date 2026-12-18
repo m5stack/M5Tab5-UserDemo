@@ -15,7 +15,6 @@ idf_component_register(
         esp_driver_sdmmc
         esp_lcd
         esp_codec_dev
-        esp_lvgl_port
         esp_lcd_ili9881c
         esp_lcd_touch_st7123
         esp_lcd_st7121

@@ -4,26 +4,24 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal/hal_desktop.h"
+#include "sdl_display.h"
 #include <app.h>
 #include <memory>
-#include <hal/hal.h>
 
 int main()
 {
-    // 应用层初始化回调
-    app::InitCallback_t callback;
-
-    callback.onHalInjection = []() {
-        // 注入桌面平台的硬件抽象
-        hal::Inject(std::make_unique<HalDesktop>());
-    };
-
-    // 启动应用层
-    app::Init(callback);
-    while (!app::IsDone()) {
-        app::Update();
+    SdlDisplay display;
+    if (!display.open()) {
+        return 1;
     }
-    app::Destroy();
-
+    auto renderer = std::make_unique<tab5::Renderer>(display, display.surface());
+    hal::Inject(std::make_unique<HalDesktop>());
+    {
+        tab5::App app(*GetHAL(), display, *renderer);
+        while (app.update()) {
+            SDL_Delay(4);
+        }
+    }
+    hal::Destroy();
     return 0;
 }

@@ -6,7 +6,7 @@
 #include "hal.h"
 #include <memory>
 #include <string>
-#include <mooncake_log.h>
+#include <diagnostics.h>
 
 /* -------------------------------------------------------------------------- */
 /*                                  Singleton                                 */
@@ -14,12 +14,12 @@
 // 提供一个可注入的全局单例
 
 static std::unique_ptr<hal::HalBase> _hal_instance;
-static const std::string _tag = "hal";
+static constexpr char _tag[] = "hal";
 
 hal::HalBase* hal::Get()
 {
     if (!_hal_instance) {
-        mclog::tagWarn(_tag, "getting null hal, auto inject base");
+        APP_LOGW(_tag, "getting null hal, auto inject base");
         _hal_instance = std::make_unique<HalBase>();
     }
     return _hal_instance.get();
@@ -28,7 +28,7 @@ hal::HalBase* hal::Get()
 void hal::Inject(std::unique_ptr<HalBase> hal)
 {
     if (!hal) {
-        mclog::tagError(_tag, "pass null hal");
+        APP_LOGE(_tag, "pass null hal");
         return;
     }
 
@@ -37,12 +37,12 @@ void hal::Inject(std::unique_ptr<HalBase> hal)
     _hal_instance = std::move(hal);
 
     // 看看何方神圣
-    mclog::tagInfo(_tag, "injecting hal type: {}", _hal_instance->type());
+    APP_LOGI(_tag, "injecting hal type: %s", _hal_instance->type().c_str());
 
     // 初始化
-    mclog::tagInfo(_tag, "invoke init");
+    APP_LOGI(_tag, "invoke init");
     _hal_instance->init();
-    mclog::tagInfo(_tag, "hal injected");
+    APP_LOGI(_tag, "hal injected");
 }
 
 void hal::Destroy()

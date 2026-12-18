@@ -2,8 +2,7 @@ dependencies:
   espressif/esp_lcd_touch: ^1.1.2
   espressif/esp_lcd_touch_st7123: 1.0.0
   espressif/esp_codec_dev: ^1.6.2
-  # lvgl/lvgl: ^8.4
-  # espressif/esp_lvgl_port: ^2.5.0
+  espressif/esp_lcd_ili9881c: 1.0.1
   espressif/esp_lcd_touch_gt911: 1.1.3
   espressif/usb: 1.0.1
   espressif/usb_host_hid: 1.0.3
