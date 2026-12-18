@@ -4,6 +4,9 @@
 #include <array>
 #include <cmath>
 #include <new>
+#ifdef TAB5_WEBGL
+#include <web/popup.h>
+#endif
 
 namespace tab5 {
 
@@ -278,6 +281,12 @@ bool Backdrop::draw(Canvas& canvas, float depth, Focus focus, const Snapshot::Pa
     auto quantize  = [](float p) { return std::round(std::clamp(p, 0.f, 1.f) * 256) / 256; };
     focus.progress = quantize(focus.progress);
     depth          = quantize(depth);
+#ifdef TAB5_WEBGL
+    if (_cache && web::popup.backdrop(canvas, source, first, depth, focus, _cache->outgoing)) {
+        _cache->current = focus;
+        return true;
+    }
+#endif
     if (_cache && !_cache->frame && !_cache->build()) _cache.reset();
     if (_cache && !_cache->shadow.prepare(focus.radius)) _cache.reset();
     if (_cache && _cache->compose(source, depth, focus)) ++_version;

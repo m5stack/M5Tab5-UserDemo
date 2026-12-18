@@ -2,9 +2,12 @@
 
 User demo source code of [M5Tab5](https://docs.m5stack.com/en/products/sku/k145) and M5Tab5X (SKU: C145-X/K145-X).
 
+**[Open the Live Demo](https://m5stack.github.io/M5Tab5-UserDemo/)** to try
+both models in your browser with simulated peripherals.
+
 ## Build
 
-The firmware and desktop simulator share the same [application](app/).
+The firmware, web demo, and desktop simulator share the same [application](app/).
 Run this once from the repository root with Python 3 and Git to fetch
 the [pinned MooncakeUI version](repos.json).
 
@@ -36,6 +39,34 @@ idf.py flash
 If Wi-Fi reports a coprocessor version mismatch, update the ESP32-C6 with
 the bundled [ESP-Hosted 2.12.12 firmware](platforms/tab5/wifi_c6_fw/).
 
+### Web
+
+Requires Bash, CMake 3.21+, and Ninja. The first build installs Emscripten
+under `.cache/`.
+
+```bash
+./platforms/web/build.sh
+python3 -m http.server 8125 --bind 127.0.0.1 --directory build/web/site
+```
+
+Open the [web demo](http://127.0.0.1:8125/) and use the dots or arrow keys
+to switch between Tab5 and Tab5X.
+
+To publish, select **GitHub Actions** under **Settings → Pages** and manually
+run the [Deploy Web demo to GitHub Pages workflow](.github/workflows/pages.yml).
+
+#### Standalone (optional)
+
+For development, build the Canvas 2D previews without WebGL or the device frame.
+
+```bash
+./platforms/web/build.sh standalone
+python3 -m http.server 8126 --bind 127.0.0.1 --directory build/web/standalone
+```
+
+Open [Tab5](http://127.0.0.1:8126/tab5/) or [Tab5X](http://127.0.0.1:8126/tab5x/).
+Append `tab5` or `tab5x` to the build command to build just that model.
+
 ### Desktop simulator
 
 Requires CMake 3.21+, a C++20 compiler, and SDL2. Install FFmpeg to include
@@ -60,6 +91,32 @@ cmake -S tests -B build/tests -DCMAKE_BUILD_TYPE=Release
 cmake --build build/tests -j8
 ctest --test-dir build/tests --output-on-failure
 ```
+
+<details>
+<summary>Browser tests with Playwright</summary>
+
+Start the [web demo and standalone servers](#web) and run the tests in
+another terminal at the repository root.
+
+```bash
+(
+  source .cache/emsdk/emsdk_env.sh
+  export PATH="$(dirname "$EMSDK_NODE"):$PATH"
+  export npm_config_cache="$PWD/.cache/web/npm" NODE_PATH="$PWD/.cache/web/node_modules"
+  export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/web/browsers"
+  npm install --prefix .cache/web --no-save --ignore-scripts playwright-core@1.64.1
+  if [ "$(uname)" = Darwin ]; then
+    export PLAYWRIGHT_CHANNEL=chromium
+    node .cache/web/node_modules/playwright-core/cli.js install chromium --no-shell
+  else
+    node .cache/web/node_modules/playwright-core/cli.js install chromium --only-shell
+  fi
+  node tests/web/site.cjs
+  node tests/web/standalone.cjs
+)
+```
+
+</details>
 
 ## Acknowledgments
 

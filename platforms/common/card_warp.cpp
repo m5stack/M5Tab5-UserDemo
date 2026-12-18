@@ -3,6 +3,9 @@
 #include <mooncake_ui/render/software_rasterizer.h>
 #include <algorithm>
 #include <cmath>
+#ifdef TAB5_WEBGL
+#include <web/popup.h>
+#endif
 
 namespace tab5 {
 using namespace mcui::render;
@@ -125,6 +128,9 @@ bool Popup::drawWarped(Canvas& canvas, uint32_t id, const Snapshot::Paint& conte
         }
         raster.FinishSurface(surface);
     }
+#ifdef TAB5_WEBGL
+    if (web::popup.card(canvas, shape, layer, target, secondary, changed, opacity())) return true;
+#endif
     return shape.draw(canvas, id, layer, target, opacity());
 }
 

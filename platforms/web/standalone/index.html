@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161719">
+  <link rel="icon" href="data:,">
+  <title>@board_name@ User Demo</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: #161719;
+      color: #eee;
+      font: 15px system-ui, sans-serif;
+    }
+
+    canvas {
+      width: min(100vw, 100vh * 16 / 9, 1280px);
+      width: min(100vw, 100dvh * 16 / 9, 1280px);
+      height: auto;
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    output { position: absolute; }
+  </style>
+</head>
+<body>
+  <canvas width="1280" height="720" aria-label="@board_name@ touchscreen"></canvas>
+  <output>Loading @board_name@…</output>
+  <script type="module">
+    const canvas = document.querySelector("canvas");
+    const status = document.querySelector("output");
+    const asset = name => `./${name}?v=@revision@`;
+    @screen@
+    const { paint, bindPointer } = bindScreen(canvas, canvas, () => { status.hidden = true; });
+
+    function failed(error) {
+      status.textContent = "Could not start @board_name@. Reload to retry.";
+      status.hidden = false;
+      console.error(error);
+    }
+
+    try {
+      const { default: start } = await import(asset("app.js"));
+      await start({ paint, bindPointer, locateFile: asset, onAbort: failed });
+    } catch (error) {
+      failed(error);
+    }
+  </script>
+</body>
+</html>
