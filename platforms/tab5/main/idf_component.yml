@@ -1,7 +1,7 @@
 ## IDF Component Manager Manifest File
 dependencies:
   ## Required IDF version
-  idf: '~5.5.5'
+  idf: '~5.5.7'
   espressif/esp_hosted: 2.12.12
   espressif/esp_wifi_remote: 1.6.4
   chmorgan/esp-audio-player:

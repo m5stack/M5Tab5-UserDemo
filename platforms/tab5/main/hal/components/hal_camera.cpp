@@ -822,6 +822,7 @@ static void app_camera_display(void* arg)
             .oper_type             = PPA_OPERATION_SRM,
             .max_pending_trans_num = 1,
             .data_burst_length     = PPA_DATA_BURST_LENGTH_128,
+            .flags                 = {},
         };
         result = ppa_register_client(&ppa_config, &ppa_handle);
         if (result != ESP_OK) {

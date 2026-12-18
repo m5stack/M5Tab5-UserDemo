@@ -38,55 +38,13 @@ cmake .. && make -j8
 
 #### Tool Chains
 
-Use ESP-IDF **v5.5.5** with the two patches below, and that SDK's own Python
-environment and toolchain. Load the SDK environment before configuring or building.
+Load the [ESP-IDF v5.5.7](https://github.com/espressif/esp-idf/releases/tag/v5.5.7) environment.
 
 The component versions are pinned to the existing dependency set, including
 `esp_video 2.5.0`, `esp_ipa 2.4.0`, `esp_cam_sensor 2.6.0`, and `esp_lvgl_port 2.8.0`.
 ESP-IDF 6.x is not supported: with the pinned IPA component, camera initialization
 on P4 revisions below 3.0 may panic with an illegal instruction
 ([esp-video-components issue #99](https://github.com/espressif/esp-video-components/issues/99)).
-
-#### Required ESP-IDF Patches
-
-Both patches are official Espressif fixes from the ESP-IDF `release/v5.5` branch
-that are not included in v5.5.5. The bundled files are the unmodified upstream patches.
-
-- [PPA rotation patch](Patch/esp-idf-e106b16-ppa-rotation.patch), from
-  [commit e106b16](https://github.com/espressif/esp-idf/commit/e106b16b9adf5af60785a3ee8032cf6e877edfe4).
-  Required with `CONFIG_LVGL_PORT_ENABLE_PPA=y`. It corrects the DIG-734
-  workaround's width/height calculations for 90/270-degree rotation, preventing
-  affected PPA transfers from missing the completion interrupt and leaving the UI
-  frozen while waiting for the transfer to finish.
-- [MPLL calibration patch](Patch/esp-idf-f957936-mpll-calibration.patch), from
-  [commit f957936](https://github.com/espressif/esp-idf/commit/f9579368e4e8786336bf9a02aae6da07b60e6373).
-  It fixes ESP32-P4 MPLL calibration failures. The MPLL clocks PSRAM; on P4
-  revision 3.x the patch uses a revision-specific MPLL configuration at startup
-  and after light sleep.
-
-The PPA commands below check and apply only the driver file; the patch's test
-changes are not needed to build the firmware.
-
-From this repository root, with the ESP-IDF environment loaded, check whether the
-patches are already applied. Skip each patch whose reverse check succeeds:
-
-```bash
-ppa_patch_path="$PWD/Patch/esp-idf-e106b16-ppa-rotation.patch"
-mpll_patch_path="$PWD/Patch/esp-idf-f957936-mpll-calibration.patch"
-git -C "$IDF_PATH" apply --reverse --check --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-git -C "$IDF_PATH" apply --reverse --check "$mpll_patch_path"
-```
-
-For each patch that is not applied yet, run its check and apply it only if the
-check succeeds, then rebuild and flash the firmware:
-
-```bash
-git -C "$IDF_PATH" apply --check --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-git -C "$IDF_PATH" apply --include='components/esp_driver_ppa/src/ppa_srm.c' "$ppa_patch_path"
-
-git -C "$IDF_PATH" apply --check "$mpll_patch_path"
-git -C "$IDF_PATH" apply "$mpll_patch_path"
-```
 
 #### Build
 

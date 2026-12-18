@@ -506,11 +506,11 @@ esp_err_t esp_video_csi_check_format(esp_cam_sensor_output_format_t sensor_fmt, 
         /* ISP output to requested format */
         in_out_format->isp_output_fmt = v4l2_to_isp_color(requested_fmt);
 
-        /* ISP output to CSI output */
-#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
-        /* Old IDF version: use sensor format as CSI input */
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 5, 6)
         in_out_format->csi_input_fmt = v4l2_to_csi_color(sensor_v4l2_fmt);
 #else
+        /* IDF 5.5.6 backported CSI conversion. On P4 rev < 3 the ISP already
+         * converted the frame, so CSI must pass its output through unchanged. */
         in_out_format->csi_input_fmt = v4l2_to_csi_color(requested_fmt);
 #endif
         in_out_format->csi_output_fmt = v4l2_to_csi_color(requested_fmt);
