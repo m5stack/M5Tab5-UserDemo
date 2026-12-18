@@ -11,6 +11,42 @@ namespace tab5 {
 // HID reports may arrive on a different task while the UI reads touch.
 class PointerInput final : public hal::InputSource {
 public:
+    struct Contact {
+        int16_t x = 0;
+        int16_t y = 0;
+        bool down = false;
+    };
+
+    void resetContacts()
+    {
+        std::lock_guard guard(_lock);
+        if (_contacts[0].down || _contacts[1].down) _touch.down = true;
+        _contacts = {};
+    }
+
+    // Neither touch driver exposes tracking IDs. Match the two possible
+    // assignments by distance, including when contact zero lifts first.
+    void contacts(uint32_t now, std::array<Contact, 2> frame)
+    {
+        std::lock_guard guard(_lock);
+        constexpr int limit = 145 * 145;
+        auto cost           = [](Contact a, Contact b) {
+            if (!a.down || !b.down) return a.down == b.down ? 0 : limit;
+            const int dx = a.x - b.x, dy = a.y - b.y;
+            return std::min(dx * dx + dy * dy, 2 * limit);
+        };
+        if (cost(_contacts[0], frame[1]) + cost(_contacts[1], frame[0]) <
+            cost(_contacts[0], frame[0]) + cost(_contacts[1], frame[1]))
+            std::swap(frame[0], frame[1]);
+        for (uint8_t i = 0; i < 2; ++i) {
+            const auto a = _contacts[i], b = frame[i];
+            const bool same = a.down && b.down && cost(a, b) < limit;
+            if (a.down && !same) push({hal::Input::Up, now, a.x, a.y, i});
+            if (b.down && !same) push({hal::Input::Down, now, b.x, b.y, i});
+            if (same && (a.x != b.x || a.y != b.y)) push({hal::Input::Move, now, b.x, b.y, i});
+        }
+        _contacts = frame;
+    }
     bool poll(hal::Input& event) override
     {
         std::lock_guard guard(_lock);
@@ -106,11 +142,8 @@ public:
     }
 
 private:
-    struct Pointer {
-        int16_t x = 0;
-        int16_t y = 0;
-        bool down = false;
-    };
+    using Pointer = Contact;
+    std::array<Contact, 2> _contacts{};
 
     void cancel(uint32_t now, Pointer& pointer)
     {

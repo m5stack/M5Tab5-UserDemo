@@ -5,6 +5,7 @@
 #include <graphics/theme.h>
 #include <hal/devices.h>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 
 namespace tab5 {
@@ -124,7 +125,8 @@ PanelPtr serialPanel(hal::HalBase& devices, Notices& notices, uint32_t now);
 PanelPtr micPanel(hal::HalBase& devices, Notices& notices, uint32_t now, bool headphone);
 PanelPtr musicPanel(hal::HalBase& devices, Notices& notices, uint32_t now);
 PanelPtr cameraPanel(hal::HalBase& devices, Notices& notices, uint32_t now);
-PanelPtr chipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style);
+using OpenMagic = std::function<void()>;
+PanelPtr chipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style, OpenMagic openMagic);
 PanelPtr imuPanel(hal::HalBase& devices, Notices& notices, uint32_t now);
 
 }  // namespace tab5

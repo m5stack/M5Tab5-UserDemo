@@ -3,6 +3,7 @@
 #include "view.h"
 #include <graphics/backdrop.h>
 #include <views/panels/panel.h>
+#include <views/magic/view.h>
 #include <optional>
 
 namespace tab5 {
@@ -11,6 +12,10 @@ class HomePresenter {
 public:
     explicit HomePresenter(hal::HalBase& devices, bool reducedMotion = false);
     bool input(const hal::Input& event);
+    bool playingMagic() const
+    {
+        return _magic && _magic->playing();
+    }
     bool update(uint32_t now, std::time_t wallTime);
     bool draw(mcui::render::Canvas& canvas) const;
 
@@ -29,6 +34,7 @@ private:
     Popup _wifi;
     Notices _notices;
     PanelPtr _panel;
+    std::unique_ptr<MagicView> _magic;
     mutable Backdrop _backdrop;
     mcui::core::SpringState _depth;
     mcui::render::Point _activation_point{};

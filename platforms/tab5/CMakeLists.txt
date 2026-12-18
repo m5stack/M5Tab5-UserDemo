@@ -8,8 +8,9 @@ set(EXTRA_COMPONENT_DIRS
 
 project(m5stack_tab5)
 
-# Hot pixel loops for the RGB565 strips and popup previews.
+# Hot paths for locating and compositing changed RGB565 strips.
 set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/mooncake-ui/src/render/dirty_tracker.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/mooncake-ui/src/render/software_rasterizer.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/mooncake-ui/src/render/compositor.cc"
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/mooncake-ui"

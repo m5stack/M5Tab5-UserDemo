@@ -21,6 +21,11 @@ HomePresenter::HomePresenter(hal::HalBase& devices, bool reducedMotion)
 
 bool HomePresenter::input(const hal::Input& event)
 {
+    if (_magic) {
+        if (!_magic->input(event)) _magic.reset();
+        return true;
+    }
+    if (event.contact) return false;
     const auto hit = _view.hit({event.x, event.y});
     // Only the original tap area can dismiss through the moving content. In
     // particular, the MBUS buttons can overlap part of the GPIO launcher.
@@ -134,7 +139,8 @@ void HomePresenter::activate(Control control, uint32_t now)
             _panel = chipPanel(_devices, _notices, now,
                                control == P4      ? p4Style
                                : control == Psram ? psramStyle
-                                                  : flashStyle);
+                                                  : flashStyle,
+                               [this] { _magic = std::make_unique<MagicView>(_devices, _reduced_motion); });
             break;
         case None:
         case ControlCount:
@@ -215,6 +221,7 @@ bool HomePresenter::Motion::step(uint32_t now, int& value) const
 
 bool HomePresenter::update(uint32_t now, std::time_t wallTime)
 {
+    if (_magic) return _magic->update(now);
     // Keep the backdrop's momentum when a different card takes over.
     const auto& popup = _panel ? _panel->popup() : _wifi;
     if (popup.state() != Popup::Closed) {
@@ -291,6 +298,7 @@ bool HomePresenter::update(uint32_t now, std::time_t wallTime)
 
 bool HomePresenter::draw(mcui::render::Canvas& canvas) const
 {
+    if (_magic) return _magic->draw(canvas);
     const auto& popup    = _panel ? _panel->popup() : _wifi;
     const auto secondary = popup.secondaryDestination();
     const auto motion    = popup.motion();

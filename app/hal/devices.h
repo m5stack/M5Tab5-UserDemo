@@ -283,6 +283,26 @@ public:
     {
     }
 
+    // Magic uses Canon's playback cursor for both rendering and judgement.
+    // A busy output can retry start. Position is zero during preroll, negative on failure.
+    virtual void prepareMagicMusic()
+    {
+    }
+    virtual bool startMagicMusic()
+    {
+        return false;
+    }
+    virtual int magicMusicMs()
+    {
+        return -1;
+    }
+    virtual void pauseMagicMusic(bool paused)
+    {
+    }
+    virtual void stopMagicMusic()
+    {
+    }
+
     // Sfx
     virtual void playStartupSfx()
     {

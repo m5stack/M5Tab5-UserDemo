@@ -38,7 +38,7 @@ public:
 #ifdef TAB5_DEVICE_DISPLAY
     // Only the device strip rasterizer understands deferred color spans.
     // Full-frame renderers and snapshot captures keep ordinary RGB565.
-    virtual WarpRows* beginWarpFrame()
+    virtual WarpRows* prepareFrame(bool /*continuous*/)
     {
         return nullptr;
     }
@@ -78,7 +78,7 @@ public:
     }
 
     template <typename Draw>
-    bool frame(Draw&& draw)
+    bool frame(Draw&& draw, [[maybe_unused]] bool continuous = false)
     {
         // An idle submit can leave the previous list in place. Follow the actual
         // command storage on swap so the previous frame's external strings stay live.
@@ -88,7 +88,7 @@ public:
         render::Canvas canvas(_current, screen, &slot.arena);
 #ifdef TAB5_DEVICE_DISPLAY
         const auto previous = _activeRows;
-        _activeRows         = _display.beginWarpFrame();
+        _activeRows         = _display.prepareFrame(continuous);
 #endif
         const bool drawn = draw(canvas);
 #ifdef TAB5_DEVICE_DISPLAY

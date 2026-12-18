@@ -17,6 +17,7 @@ App::~App() = default;
 
 bool App::poll_input()
 {
+    _input.setMultiTouch(_home && _home->playingMagic());
     hal::Input event{};
     while (_input.poll(event)) {
         if (event.kind == hal::Input::Quit) {
@@ -76,14 +77,16 @@ bool App::update()
     }
 
     if (_needs_redraw) {
-        _needs_redraw = !_renderer.frame([&](mcui::render::Canvas& canvas) {
-            const bool drawn = _home ? _home->draw(canvas) : _boot.draw(canvas, _preview.get());
-            if (!drawn) {
-                return false;
-            }
+        _needs_redraw = !_renderer.frame(
+            [&](mcui::render::Canvas& canvas) {
+                const bool drawn = _home ? _home->draw(canvas) : _boot.draw(canvas, _preview.get());
+                if (!drawn) {
+                    return false;
+                }
 
-            return !_cursor_visible || canvas.BlitSurface(0xffff0001u, assets::mouse_cursor, _cursor);
-        });
+                return !_cursor_visible || canvas.BlitSurface(0xffff0001u, assets::mouse_cursor, _cursor);
+            },
+            _home && _home->playingMagic());
         if (_needs_redraw) {
             APP_LOGE("app", "Frame submission failed, scheduling a full redraw");
         }

@@ -1,5 +1,6 @@
 #include <assets/fonts/clock_22.h>
 #include <assets/images.h>
+#include <audio/tones.h>
 #include <views/panels/panel.h>
 #include <views/panels/styles.h>
 #include <algorithm>
@@ -18,6 +19,9 @@ constexpr auto rule          = Color::FromHex(0x48484a);
 constexpr uint32_t white     = 0xfafafa;
 constexpr uint32_t muted     = 0xbdbdbd;
 constexpr uint32_t available = 0x65deb1;
+constexpr int firmwareY      = box.y + 300;
+constexpr Rect firmware{center - 88, firmwareY - 22, 176, 44};
+constexpr char version[] = "Firmware " TAB5_FIRMWARE_VERSION;
 
 std::string sizeText(uint32_t bytes)
 {
@@ -68,8 +72,8 @@ bool memory(Canvas& canvas, uint32_t id, int y, const char* name, uint32_t bytes
 
 class ChipPanel final : public Panel {
 public:
-    ChipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style)
-        : Panel(devices, notices, style, now, nullptr)
+    ChipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style, OpenMagic openMagic)
+        : Panel(devices, notices, style, now, nullptr), _open_magic(std::move(openMagic))
     {
     }
 
@@ -78,6 +82,38 @@ private:
     hal::HalBase::SystemStatus _status;
     int _temperature = 0;
     uint32_t _last   = 0;
+    OpenMagic _open_magic;
+    int _magic_count   = 0;
+    uint32_t _last_tap = 0;
+
+    void onPress(const hal::Input& event) override
+    {
+        if (!inside(firmware, event) || _popup.state() != Popup::Open) {
+            _magic_count = 0;
+            return;
+        }
+        audio::play_random_tone();
+    }
+
+    void onRelease(const hal::Input& event) override
+    {
+        if (event.kind == hal::Input::Cancel || !inside(firmware, event)) _magic_count = 0;
+    }
+
+    void onDrag(const hal::Input&) override
+    {
+        _magic_count = 0;
+    }
+
+    void onClick(const hal::Input& event) override
+    {
+        if (_popup.state() != Popup::Open || !inside(firmware, _press_start) || !inside(firmware, event)) return;
+        if (event.timeMs - _last_tap > 900) _magic_count = 0;
+        _last_tap = event.timeMs;
+        if (++_magic_count != 10) return;
+        _magic_count = 0;
+        _open_magic();
+    }
 
     bool update(uint32_t now, std::time_t wallTime) override
     {
@@ -121,7 +157,9 @@ private:
             ok &= label(canvas, 214, center, box.y + 266, cpu, Montserrat18, white);
         }
         ok &= label(canvas, 213, center, box.y + 205, board, Montserrat18, muted);
-        ok &= label(canvas, 215, center, box.y + 300, "Firmware " TAB5_FIRMWARE_VERSION, Montserrat18, muted);
+        const bool down = pressed(firmware) && _popup.state() == Popup::Open;
+        if (down) ok &= canvas.RoundRect(217, firmware, 12, Color::FromHex(0x39393c));
+        ok &= label(canvas, 215, center, firmwareY, version, Montserrat18, down ? white : muted);
         return ok;
     }
 
@@ -146,8 +184,8 @@ private:
 };
 }  // namespace
 
-PanelPtr chipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style)
+PanelPtr chipPanel(hal::HalBase& devices, Notices& notices, uint32_t now, PopupStyle style, OpenMagic openMagic)
 {
-    return std::make_unique<ChipPanel>(devices, notices, now, style);
+    return std::make_unique<ChipPanel>(devices, notices, now, style, std::move(openMagic));
 }
 }  // namespace tab5

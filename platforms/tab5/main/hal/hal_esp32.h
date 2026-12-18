@@ -77,6 +77,10 @@ public:
     void startPlayMusicTest() override;
     MusicPlayState_t getMusicPlayTestState() override;
     void stopPlayMusicTest() override;
+    bool startMagicMusic() override;
+    int magicMusicMs() override;
+    void pauseMagicMusic(bool paused) override;
+    void stopMagicMusic() override;
     void playStartupSfx() override;
     void playShutdownSfx() override;
 

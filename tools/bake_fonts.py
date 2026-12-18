@@ -48,3 +48,5 @@ def bake_readout(name, size, height, baseline, extra, match_width=""):
 bake_readout("Clock", 22, 22, 19, ":d ")
 bake_readout("Readout", 20, 22, 18, "-.AV", "AV")
 bake_readout("Readout", 16, 18, 15, " -.:XYZ", " -")
+bake_readout("Readout", 56, 64, 52, " CDaino")
+bake_readout("Readout", 88, 98, 80, "")

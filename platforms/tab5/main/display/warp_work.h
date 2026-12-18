@@ -13,10 +13,10 @@ namespace tab5 {
 class WarpWork {
 public:
     template <class Draw>
-    static void split(int first, int last, int alignment, Draw draw)
+    static void split(int first, int last, int alignment, Draw draw, int minimum = 128)
     {
         int mid = (first + last + alignment) / (2 * alignment) * alignment;
-        if (mid <= first || mid >= last || last - first < 128) {
+        if (mid <= first || mid >= last || last - first < minimum) {
             draw(first, last);
             return;
         }

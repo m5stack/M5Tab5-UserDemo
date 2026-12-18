@@ -29,7 +29,7 @@ foreach(board IN ITEMS tab5 tab5x)
     add_test(NAME runtime_${board} COMMAND runtime_${board})
     set_tests_properties(runtime_${board} PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
 
-    foreach(replay IN ITEMS opening interrupt)
+    foreach(replay IN ITEMS opening interrupt system/magic)
         get_filename_component(name "${replay}" NAME)
         set(target "${name}_${board}")
         add_executable(${target} "views/panels/${replay}.cpp")

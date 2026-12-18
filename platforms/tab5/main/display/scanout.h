@@ -48,8 +48,9 @@ public:
         return *this;
     }
 
-    WarpRows* beginWarpFrame() final
+    WarpRows* prepareFrame(bool continuous) final
     {
+        _continuous = continuous;
         return _warp.begin();
     }
 
@@ -160,9 +161,9 @@ public:
         }
         _previous.restore(_back, _front, _updated);
         _flipping = submit(_back);
-        // Only scratch is used while building the next warp. BeginFrame
-        // waits for this flip before the first write to either DSI page.
-        if (_flipping && (_warp.fused || _warp.previews[0] || _warp.previews[1])) {
+        // The next playfield or warp can be prepared in scratch while the
+        // panel scans out. BeginFrame still fences the first DSI page write.
+        if (_flipping && (_continuous || _warp.fused || _warp.previews[0] || _warp.previews[1])) {
             for (auto& preview : _warp.previews) {
                 if (preview) preview();
                 preview = {};
@@ -174,7 +175,7 @@ public:
 
     bool presented() const final
     {
-        // All submitted strips have retired. A queued warp flip is owned
+        // All submitted strips have retired. A queued flip is owned
         // by the display and must complete before the next BeginFrame.
         return _frame_ok && !_pending[0] && !_pending[1];
     }
@@ -283,7 +284,8 @@ private:
     uint16_t* _back  = nullptr;
     Damage _previous;
     Damage _updated;
-    bool _flipping = false;
+    bool _flipping   = false;
+    bool _continuous = false;
     std::array<uint16_t*, 2> _buffers{};
     std::array<bool, 2> _pending{};
     int _next         = 0;

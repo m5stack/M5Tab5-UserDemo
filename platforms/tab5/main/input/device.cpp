@@ -43,6 +43,13 @@ esp_err_t DeviceInput::open()
     return ESP_OK;
 }
 
+void DeviceInput::setMultiTouch(bool enabled)
+{
+    if (_multi == enabled) return;
+    _multi = enabled;
+    pointer.resetContacts();
+}
+
 void DeviceInput::sample(uint32_t now, bool force)
 {
     if (!_touch) {
@@ -52,17 +59,28 @@ void DeviceInput::sample(uint32_t now, bool force)
         if (!_notified.exchange(false, std::memory_order_relaxed) && !force) {
             return;
         }
-    } else if (!force && now - _last_sample < 20) {
+    } else if (!force && now - _last_sample < (_multi ? 8u : 20u)) {
         return;
     }
     _last_sample = now;
-    esp_lcd_touch_point_data_t point{};
+    esp_lcd_touch_point_data_t points[2]{};
     uint8_t count = 0;
-    if (esp_lcd_touch_read_data(_touch) != ESP_OK || esp_lcd_touch_get_data(_touch, &point, &count, 1) != ESP_OK) {
+    if (esp_lcd_touch_read_data(_touch) != ESP_OK ||
+        esp_lcd_touch_get_data(_touch, points, &count, _multi ? 2 : 1) != ESP_OK) {
+        if (_multi) return;  // Keep held notes across a transient I2C error.
         pointer.touchError(now);
         return;
     }
-    pointer.touch(now, count != 0, point.x, point.y);
+    if (!_multi) {
+        pointer.touch(now, count != 0, points[0].x, points[0].y);
+        return;
+    }
+    std::array<PointerInput::Contact, 2> frame{};
+    for (uint8_t i = 0; i < count; ++i) {
+        if (points[i].x >= 720 || points[i].y >= 1280) return;
+        frame[i] = {int16_t(1279 - points[i].y), int16_t(points[i].x), true};
+    }
+    pointer.contacts(now, frame);
 }
 
 bool DeviceInput::poll(hal::Input& event)

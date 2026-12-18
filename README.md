@@ -38,7 +38,8 @@ the bundled [ESP-Hosted 2.12.12 firmware](platforms/tab5/wifi_c6_fw/).
 
 ### Desktop simulator
 
-Requires CMake 3.21+, a C++20 compiler, and SDL2.
+Requires CMake 3.21+, a C++20 compiler, and SDL2. Install FFmpeg to include
+the demo music.
 
 ```bash
 cmake -S . -B build/tab5x
@@ -51,8 +52,8 @@ the first command.
 
 ## Tests
 
-Run the headless tests for startup, card interactions, camera capture and
-display transfers with the desktop dependencies.
+Run the headless tests for startup, card interactions, rhythm game replay,
+camera capture and display transfers with the desktop dependencies.
 
 ```bash
 cmake -S tests -B build/tests -DCMAKE_BUILD_TYPE=Release
@@ -63,6 +64,7 @@ ctest --test-dir build/tests --output-on-failure
 ## Acknowledgments
 
 - [The Apple Doesn't Fall Far From the Tree](https://www.raphaelsalaja.com/work/apple) by Raphael Salaja
+- [Phigros](https://play.google.com/store/apps/details?id=com.PigeonGames.Phigros) by Pigeon Games
 - [HeroUI v2](https://v2.heroui.com/)
 - [MooncakeUI](https://github.com/Forairaaaaa/mooncake-ui)
 - [RX8130](https://github.com/alexreinert/piVCCU/blob/master/kernel/rtc-rx8130.c)

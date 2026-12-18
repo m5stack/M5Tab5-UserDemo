@@ -13,6 +13,9 @@ set(TAB5_APP_SRCS
     views/home/presenter.cpp
     views/home/view.cpp
     views/home/switches.cpp
+    views/magic/game.cpp
+    views/magic/stage.cpp
+    views/magic/view.cpp
     views/panels/panel.cpp
     views/panels/audio/microphone.cpp
     views/panels/audio/music.cpp

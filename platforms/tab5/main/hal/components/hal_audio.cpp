@@ -18,6 +18,8 @@
 #include <freertos/task.h>
 #include <thread>
 #include <mutex>
+#include <condition_variable>
+#include <esp_timer.h>
 #include <audio_player.h>
 #include <esp_err.h>
 #include <esp_log.h>
@@ -366,6 +368,7 @@ extern const uint8_t shutdown_sfx_mp3_end[] asm("_binary_shutdown_sfx_mp3_end");
 
 enum Mp3PlayTarget_t {
     MP3_PLAY_TARGET_CANON_IN_D,
+    MP3_PLAY_TARGET_MAGIC,
     MP3_PLAY_TARGET_STARTUP_SFX,
     MP3_PLAY_TARGET_SHUTDOWN_SFX,
 };
@@ -376,8 +379,27 @@ struct MusicTestData_t {
     Mp3PlayTarget_t target               = MP3_PLAY_TARGET_CANON_IN_D;
     TaskHandle_t taskHandle              = nullptr;
     esp_err_t lastError                  = ESP_OK;
+    std::condition_variable resume;
+    bool paused        = false;
+    uint32_t bytes     = 0;
+    uint32_t writtenAt = 0;
 };
 static MusicTestData_t _music_test_data;
+
+static esp_err_t write_magic(void* pcm, size_t len, size_t* written, uint32_t timeout)
+{
+    // Pause at a decoder frame boundary. Keep the decoder alive and leave
+    // the session task free to stop a paused track.
+    auto& music = _music_test_data;
+    std::unique_lock lock(music.mutex);
+    music.resume.wait(lock, [&] { return !music.paused; });
+    lock.unlock();
+    const auto result = bsp_get_codec_handle()->i2s_write(pcm, len, written, timeout);
+    lock.lock();
+    music.bytes += *written;
+    music.writtenAt = esp_timer_get_time() / 1000;
+    return result;
+}
 
 static bool music_stop_requested()
 {
@@ -440,6 +462,7 @@ static FILE* open_embedded_mp3(Mp3PlayTarget_t target)
     const uint8_t* end   = nullptr;
     switch (target) {
         case MP3_PLAY_TARGET_CANON_IN_D:
+        case MP3_PLAY_TARGET_MAGIC:
             start = canon_in_d_mp3_start;
             end   = canon_in_d_mp3_end;
             break;
@@ -491,7 +514,7 @@ static esp_err_t run_music_session(Mp3PlayTarget_t target)
         audio_player_config_t config = {
             .mute_fn      = audio_mute_function,
             .clk_set_fn   = audio_clock_function,
-            .write_fn     = codec_handle->i2s_write,
+            .write_fn     = target == MP3_PLAY_TARGET_MAGIC ? write_magic : codec_handle->i2s_write,
             .priority     = 8,
             .coreID       = 1,
             .force_stereo = false,
@@ -636,11 +659,51 @@ void HalEsp32::stopPlayMusicTest()
     std::lock_guard<std::mutex> lock(_music_test_data.mutex);
     if (_music_test_data.state == hal::HalBase::MUSIC_PLAY_STARTING ||
         _music_test_data.state == hal::HalBase::MUSIC_PLAY_PLAYING) {
-        _music_test_data.state = hal::HalBase::MUSIC_PLAY_STOPPING;
+        _music_test_data.state  = hal::HalBase::MUSIC_PLAY_STOPPING;
+        _music_test_data.paused = false;
+        _music_test_data.resume.notify_one();
         if (_music_test_data.taskHandle != nullptr) {
             xTaskNotifyGive(_music_test_data.taskHandle);
         }
     }
+}
+
+bool HalEsp32::startMagicMusic()
+{
+    auto& music = _music_test_data;
+    std::lock_guard lock(music.mutex);
+    if (music.taskHandle) return false;
+    music.bytes  = 0;
+    music.paused = false;
+    try_create_music_play_task(MP3_PLAY_TARGET_MAGIC);
+    return true;
+}
+
+int HalEsp32::magicMusicMs()
+{
+    auto& music = _music_test_data;
+    std::lock_guard lock(music.mutex);
+    if (music.state == MUSIC_PLAY_ERROR || music.state == MUSIC_PLAY_IDLE) return -1;
+    // 48 kHz stereo S16. Interpolate between MP3 writes, bounded by the
+    // six 240-frame DMA buffers. A decoder stall cannot advance the chart.
+    const int queued = 30 - std::min<uint32_t>(30, millis() - music.writtenAt);
+    // Helix emits the Info frame and encoder priming that gapless decoders
+    // skip (1152 + 1105 samples in this file).
+    constexpr int preroll = (1152 + 1105) / 48;
+    return std::max(0, int(music.bytes / 192) - queued - preroll);
+}
+
+void HalEsp32::pauseMagicMusic(bool paused)
+{
+    auto& music = _music_test_data;
+    std::lock_guard lock(music.mutex);
+    music.paused = paused && music.state != MUSIC_PLAY_STOPPING;
+    if (!music.paused) music.resume.notify_one();
+}
+
+void HalEsp32::stopMagicMusic()
+{
+    stopPlayMusicTest();
 }
 
 /* -------------------------------------------------------------------------- */

@@ -119,6 +119,17 @@ int main()
     if (!renderer->frame(draw) || !renderer->stats().full_frame || !matches(ppa, image)) return 3;
     if (ppa.submissions != 25 || ppa.flips != 1 || ppa.waits <= ppa.submissions) return 4;
 
+    // Continuous playback may prepare commands while a flip is pending.
+    // The next frame, even a paused one, must wait before touching either page.
+    ppa.scanning = true;
+    renderer->invalidate();
+    if (!renderer->frame(draw, true) || !matches(ppa, image) || ppa.submitted != ppa.back.data()) return 25;
+    const auto transfers = ppa.submissions;
+    renderer->invalidate();
+    if (renderer->frame(draw) || ppa.submissions != transfers || ppa.bad) return 26;
+    ppa.scanning = false;
+    if (!renderer->frame(draw) || !matches(ppa, image) || ppa.submitted != ppa.frame.data()) return 27;
+
     // The 5X draws straight into the alternating DMA buffers. A missing
     // completion must leave both strips intact across retries.
     Panel direct;

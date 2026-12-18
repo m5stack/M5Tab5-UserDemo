@@ -11,6 +11,7 @@ class DeviceInput final : public hal::InputSource {
 public:
     esp_err_t open();
     bool poll(hal::Input& event) override;
+    void setMultiTouch(bool enabled) override;
     void waitForWake();
     PointerInput pointer;
 
@@ -19,6 +20,7 @@ private:
 
     esp_lcd_touch_handle_t _touch = nullptr;
     bool _use_interrupt           = false;
+    bool _multi                   = false;
     std::atomic_bool _notified{false};
     uint32_t _last_sample = 0;
 };
