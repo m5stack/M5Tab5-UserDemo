@@ -21,20 +21,35 @@ Load the [ESP-IDF v5.5.7](https://github.com/espressif/esp-idf/releases/tag/v5.5
 ESP-IDF 6.x is unsupported due to a
 [camera initialization issue](https://github.com/espressif/esp-video-components/issues/99).
 
-Build separate firmware for each board with a fresh `sdkconfig`. In
-`idf.py menuconfig`, go to **Component config → Hardware settings → Chip revision**.
+Run the commands for your board from the repository root. Each build directory
+has its own `sdkconfig`, so switching boards leaves the other configuration intact.
 
-| Board | Select ESP32-P4 revisions < 3.0 | CPU | PSRAM |
-| --- | --- | --- | --- |
-| Tab5X (default) | Disabled | 400 MHz | 250 MHz |
-| Tab5 | Enabled, minimum revision v1.0 | 360 MHz | 200 MHz |
+**Original Tab5** (ESP32-P4 rev. 1.x, 360 MHz CPU, 200 MHz PSRAM)
 
 ```bash
 cd platforms/tab5
-idf.py menuconfig
-idf.py build
-idf.py flash
+idf.py -B build-tab5 -D SDKCONFIG=build-tab5/sdkconfig \
+    -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.tab5" build
+idf.py -B build-tab5 flash
 ```
+
+**Tab5X** (default, minimum ESP32-P4 rev. 3.1, 400 MHz CPU, 250 MHz PSRAM)
+
+```bash
+cd platforms/tab5
+idf.py -B build-tab5x -D SDKCONFIG=build-tab5x/sdkconfig build
+idf.py -B build-tab5x flash
+```
+
+Use the same `-B` directory for `menuconfig` and `flash`. After `fullclean`,
+repeat the full build command above to recreate that board's `sdkconfig`.
+
+The [Tab5 defaults](platforms/tab5/sdkconfig.defaults.tab5) select the chip
+revision before ESP-IDF generates `sdkconfig`. Changing only the revision in
+`menuconfig` can retain Tab5X settings. Tab5 needs ESP-Hosted buffers in PSRAM
+and 64-byte L2 cache lines. Keep the CPU at 360 MHz on Tab5 because forcing
+400 MHz on rev. 1.x triggers a [startup assertion](https://github.com/espressif/esp-idf/blob/v5.5.7/components/esp_system/port/soc/esp32p4/clk.c#L161-L164)
+in ESP-IDF v5.5.7.
 
 If Wi-Fi reports a coprocessor version mismatch, update the ESP32-C6 with
 the bundled [ESP-Hosted 2.12.12 firmware](platforms/tab5/wifi_c6_fw/).
