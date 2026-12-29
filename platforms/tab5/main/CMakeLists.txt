@@ -67,12 +67,11 @@ if(CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM AND CONFIG_CACHE_L2_CACHE_LINE_SIZE G
     message(FATAL_ERROR
         "ESP-Hosted buffers in PSRAM need a 64-byte L2 cache line; with "
         "${CONFIG_CACHE_L2_CACHE_LINE_SIZE} bytes SDIO writes fail and the host restarts. "
-        "In menuconfig set 'L2 cache line size' to 64 Bytes, or disable "
-        "'Prefer SPIRAM for transport buffer allocations'.")
+        "Use the build command for your board in README.md or set 'L2 cache line size' to 64 Bytes.")
 endif()
 if(CONFIG_ESP32P4_SELECTS_REV_LESS_V3 AND NOT CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM)
     message(FATAL_ERROR
         "Tab5 (ESP32-P4 revision < 3.0) has too little internal RAM for the ESP-Hosted buffers. "
-        "In menuconfig enable 'Prefer SPIRAM for transport buffer allocations' and set "
-        "'L2 cache line size' to 64 Bytes.")
+        "Use the Tab5 build command in README.md for a separate sdkconfig, or enable "
+        "'Prefer SPIRAM for transport buffer allocations' and set 'L2 cache line size' to 64 Bytes.")
 endif()

@@ -1,5 +1,5 @@
 # Project defaults for ESP-IDF 5.5.7.
-# Select chip revision and clock settings through menuconfig.
+# For the original Tab5, also load sdkconfig.defaults.tab5.
 CONFIG_IDF_TARGET="esp32p4"
 CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
 CONFIG_LOG_DEFAULT_LEVEL_WARN=y
